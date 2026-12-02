@@ -44,6 +44,26 @@ const MAIN_SCHEMA = [
   { name: 'tap_action', selector: { ui_action: { default_action: 'more-info' } } },
 ];
 
+// `scale` is one field in the config but two in the editor, because an entity picker
+// can't also take a plain number. A picked entity wins over the number.
+const SCALE_SCHEMA = [
+  {
+    name: '',
+    type: 'grid',
+    schema: [
+      { name: 'scale_entity', selector: { entity: { domain: ['input_number', 'number', 'sensor'] } } },
+      { name: 'scale_value',  selector: { number: { mode: 'box', min: 0, step: 'any' } } },
+    ],
+  },
+];
+
+const SCALE_LABELS: Record<string, string> = {
+  scale_entity: 'Scale from a helper or sensor',
+  scale_value:  'Or a fixed scale',
+};
+
+const computeScaleLabel = (s: { name: string }) => SCALE_LABELS[s.name] ?? s.name;
+
 const LEVEL_SCHEMA = [
   { name: 'min',   required: true, selector: { number: { mode: 'box', step: 0.1 } } },
   { name: 'max',   required: true, selector: { number: { mode: 'box', step: 0.1 } } },
@@ -76,6 +96,14 @@ const LEVEL_LABELS: Record<string, string> = {
 const computeMainLabel  = (s: { name: string }) => MAIN_LABELS[s.name]  ?? s.name;
 const computeLevelLabel = (s: { name: string }) => LEVEL_LABELS[s.name] ?? s.name;
 
+const SCALED_LEVEL_LABELS: Record<string, string> = {
+  ...LEVEL_LABELS,
+  min: 'Minimum, % of scale (inclusive)',
+  max: 'Maximum, % of scale (exclusive)',
+};
+
+const computeScaledLevelLabel = (s: { name: string }) => SCALED_LEVEL_LABELS[s.name] ?? s.name;
+
 @customElement('paul-gauge-card-editor')
 export class GaugeCardEditor extends LitElement {
 
@@ -95,6 +123,17 @@ export class GaugeCardEditor extends LitElement {
     fireEvent(this, 'config-changed', {
       config: { ...this._config, ...(ev.detail.value as Partial<GaugeCardConfig>) },
     });
+  }
+
+  private _scaleChanged(ev: CustomEvent): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const { scale_entity, scale_value } = ev.detail.value as { scale_entity?: string; scale_value?: number };
+    const { scale: _old, ...rest } = this._config;
+    const scale = scale_entity
+      ? scale_entity
+      : typeof scale_value === 'number' && scale_value > 0 ? scale_value : undefined;
+    fireEvent(this, 'config-changed', { config: scale === undefined ? rest : { ...rest, scale } });
   }
 
   private _levelChanged(ev: CustomEvent, idx: number): void {
@@ -128,6 +167,10 @@ export class GaugeCardEditor extends LitElement {
   protected render() {
     if (!this.hass || !this._config) return html``;
 
+    const scale = this._config.scale;
+    const scaled = scale != null;
+    const pct = scaled ? '%' : '';
+
     return html`
       <div class="card-config">
 
@@ -139,8 +182,24 @@ export class GaugeCardEditor extends LitElement {
           @value-changed=${this._mainChanged}
         ></ha-form>
 
+        <div class="section-header"><span>Scale (optional)</span></div>
+        <p class="hint">
+          Set a scale to write level ranges as percentages of it. Use a Number helper
+          (e.g. <code>input_number.high_spend</code>) to change every gauge that uses it in one place.
+        </p>
+        <ha-form
+          .schema=${SCALE_SCHEMA}
+          .data=${{
+            scale_entity: typeof scale === 'string' ? scale : undefined,
+            scale_value:  typeof scale === 'number' ? scale : undefined,
+          }}
+          .hass=${this.hass}
+          .computeLabel=${computeScaleLabel}
+          @value-changed=${this._scaleChanged}
+        ></ha-form>
+
         <div class="section-header">
-          <span>Levels</span>
+          <span>Levels${scaled ? ' (% of scale)' : ''}</span>
           <button class="add-btn" @click=${this._addLevel}>+ Add level</button>
         </div>
 
@@ -154,14 +213,14 @@ export class GaugeCardEditor extends LitElement {
               <ha-icon .icon=${level.icon ?? 'mdi:circle-outline'}
                        style=${styleMap({ color: level.color ?? 'inherit' })}></ha-icon>
               <span class="level-name">${level.label ?? `Level ${idx + 1}`}</span>
-              <span class="level-range">${level.min} – ${level.max}</span>
+              <span class="level-range">${level.min}${pct} – ${level.max}${pct}</span>
               <button class="remove-btn" @click=${() => this._removeLevel(idx)}>Remove</button>
             </div>
             <ha-form
               .schema=${LEVEL_SCHEMA}
               .data=${level}
               .hass=${this.hass}
-              .computeLabel=${computeLevelLabel}
+              .computeLabel=${scaled ? computeScaledLevelLabel : computeLevelLabel}
               @value-changed=${(ev: CustomEvent) => this._levelChanged(ev, idx)}
             ></ha-form>
           </div>

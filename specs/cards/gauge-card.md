@@ -19,6 +19,7 @@ Displays a single numeric sensor value with a full-bleed background card whose c
 | `unit_position` | `'after' \| 'before'` | no | `'after'` | Unit after the value (`21.50 °C`, with a small gap) or before it (`£2.35`). Before the value, a leading minus stays in front of the unit (`-£1.20`). Applies to non-numeric states too |
 | `color_mode` | `'distinct' \| 'gradient'` | no | `'distinct'` | distinct = flat color per level; gradient = interpolate between consecutive level colors based on value position |
 | `tap_action` | `ActionConfig` | no | `{ action: 'more-info' }` | HA-standard action config. Default opens the entity's more-info dialog (with history graph). `{ action: 'none' }` makes the card a passive, non-clickable display. Also supports `navigate`, `url`, etc. |
+| `scale` | number \| entity ID | no | — | When set, every level's `min`/`max` is a percentage of the scale (`50` with scale `6` → `3`). An entity ID uses that entity's state, so one `input_number` helper can drive many gauges |
 | `levels` | `GaugeLevelConfig[]` | yes, ≥1 | — | See below |
 
 `GaugeLevelConfig`:
@@ -31,10 +32,11 @@ Displays a single numeric sensor value with a full-bleed background card whose c
 | `label` | string | no | Not currently rendered anywhere |
 
 ## Editor (`gauge-card-editor.ts`)
-Exposes via `ha-form`: entity selector, name text input, color_mode dropdown, show_name/show_unit toggles, a unit_position dropdown, a `tap_action` picker (HA `ui_action` selector, default more-info), plus a per-level editor (min/max/icon/color/label with add/remove). Nothing requires hand-editing YAML for normal use — this card's editor is comprehensive, unlike Flow Card's.
+Exposes via `ha-form`: entity selector, name text input, color_mode dropdown, show_name/show_unit toggles, a unit_position dropdown, a Scale section (entity picker for `input_number`/`number`/`sensor`, or a fixed number; the entity wins if both are set; both empty removes `scale`), a `tap_action` picker (HA `ui_action` selector, default more-info), plus a per-level editor (min/max/icon/color/label with add/remove). Nothing requires hand-editing YAML for normal use — this card's editor is comprehensive, unlike Flow Card's.
 
 ## Rendering Behavior
 - Levels sorted ascending by `min` once at `setConfig()` and cached.
+- **Scale**: with `scale` set, each render multiplies the cached levels' `min`/`max` by `scale / 100` (order is preserved because the scale is > 0). An entity scale whose state is missing, non-numeric or ≤ 0 gives no levels: the value still shows, with the default card background and the help icon, like a non-numeric state. `shouldUpdate` also re-renders when the scale entity changes.
 - Value lookup: level where `value >= min && value < max`; if the value falls in a gap between levels, returns the level with the highest `max` below the value (avoids unintuitive jumps to the wrong level).
 - Color: `distinct` → level's static color. `gradient` → RGB-interpolate between current level's color and the next level's color, normalized by `(value - min) / (max - min)`. `var(--name, fallback)` colors are resolved against the card's computed style at render time, so gradients follow the active HA theme.
 - Stub config (`getStubConfig`) uses theme colors: `var(--info-color)`, `var(--success-color)`, `var(--error-color)`, each with its old hex as fallback.
@@ -49,6 +51,7 @@ Exposes via `ha-form`: entity selector, name text input, color_mode dropdown, sh
 - `entity` required; `levels` must have ≥1 entry; every level's `min`/`max` must be finite numbers with `min < max`.
 - `invert` and `clamp_negative`, when set, must be booleans.
 - `unit_position`, when set, must be `'before'` or `'after'`.
+- `scale`, when set, must be a finite number above 0 or a string containing a `.` (an entity ID).
 - Levels may be negative or span zero. The editor passes a level with `min >= max` straight through (no silent revert), so `setConfig` shows the error until the other bound is changed.
 - `decimals`, when set, must be an integer 0–100 (`toFixed`'s limit); `null`/`undefined` (e.g. a cleared editor field) falls back to the default of 2.
 - `tap_action`, when set, must be an object with a string `action`; unset falls back to `{ action: 'more-info' }`.
