@@ -415,6 +415,43 @@ const pagerError = await page.evaluate(() => {
 });
 assert(/Set pages, or previous/.test(pagerError ?? ''), `config without pages/previous/next is rejected (got "${pagerError}")`);
 
+
+console.log('\nRedirect card checks:');
+
+const redirectState = (p) => p.waitForFunction(() => document.querySelector('paul-redirect-card')?.decision)
+  .then(() => p.evaluate(() => ({
+    decision: document.querySelector('paul-redirect-card').decision,
+    log: document.getElementById('redirect-log').textContent,
+  })));
+const landed = await redirectState(page);
+assert(landed.decision === 'not-landing' && landed.log === 'No redirect.',
+  `opened at /testbed.html: no redirect (got ${JSON.stringify(landed)})`);
+
+const wide = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+const widePage = await wide.newPage();
+await widePage.goto(`${base}/`, { waitUntil: 'load' });
+const wideFirst = await redirectState(widePage);
+assert(wideFirst.decision === 'redirect' && wideFirst.log === 'Navigated to /redirect-target',
+  `opened at / on a wide screen: redirects (got ${JSON.stringify(wideFirst)})`);
+await widePage.goto(`${base}/`, { waitUntil: 'load' });
+const wideAgain = await redirectState(widePage);
+assert(wideAgain.decision === 'already-handled' && wideAgain.log === 'No redirect.',
+  `opened at / again in the same tab: no redirect (got ${JSON.stringify(wideAgain)})`);
+await wide.close();
+
+const narrow = await browser.newContext({ viewport: { width: 400, height: 900 } });
+const narrowPage = await narrow.newPage();
+await narrowPage.goto(`${base}/`, { waitUntil: 'load' });
+const narrowFirst = await redirectState(narrowPage);
+assert(narrowFirst.decision === 'narrow' && narrowFirst.log === 'No redirect.',
+  `opened at / on a narrow screen: no redirect (got ${JSON.stringify(narrowFirst)})`);
+await narrow.close();
+
+const redirectErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', navigation_path: 'dashboard-desktop' }, { type: 'x', navigation_path: '/d', media_query: '' }]
+  .map((c) => { try { document.createElement('paul-redirect-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/navigation_path must be a path/.test(redirectErrors[0] ?? '') && /navigation_path must be a path/.test(redirectErrors[1] ?? '')
+  && /media_query must be/.test(redirectErrors[2] ?? ''), `bad configs are rejected (got ${JSON.stringify(redirectErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });

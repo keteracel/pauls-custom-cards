@@ -20,6 +20,10 @@ A one-row card with an icon and a title that takes you somewhere when tapped —
 
 Tall, thin arrow buttons on the left and right edges of the screen that step through a set of views, like pages. Swiping left or right on a touchscreen does the same. Made for wall-mounted touchscreens.
 
+### Paul's Redirect Card (`paul-redirect-card`)
+
+An invisible card for your default dashboard. When Home Assistant is opened on a wide screen, it goes to another dashboard instead, so phones get a phone layout and desktops a desktop one.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -37,6 +41,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Flow | full width (minimum 6) | fits the diagram |
 | Link | 6 (minimum 3) | 1 row |
 | Pager | full width | takes no space; the arrows sit on the screen edges |
+| Redirect | full width | takes no space |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -192,3 +197,29 @@ Make each page a [subview](https://www.home-assistant.io/dashboards/views/#subvi
 | `offset_top` | number | below the header | Distance in pixels from the top of the screen to the arrows. Use `0` when the header is hidden (kiosk mode) |
 
 The card has a visual editor for `previous`, `next`, `swipe` and `offset_top`; use the code editor for `pages`.
+### Redirect Card
+
+Put it on your default dashboard (anywhere; it takes no space) and point it at the dashboard wide screens should get:
+
+```yaml
+type: custom:paul-redirect-card
+navigation_path: /dashboard-desktop
+```
+
+It redirects only when all of these are true, so it never fights you:
+
+- Home Assistant was opened at its root (`https://<your-ha>/`), which is what a browser, bookmark or login lands on. Choosing the dashboard from the sidebar, or a link straight to it, never redirects.
+- The screen matches `media_query` (by default at least 1024px wide, like HA's own "desktop" size).
+- It's the first time in this browser tab. Reloading, or coming back to the dashboard later, stays put.
+
+The redirect replaces the history entry, so Back doesn't return to the default dashboard.
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `navigation_path` | path | — | Where to go, e.g. `/dashboard-desktop` (required) |
+| `media_query` | CSS media query | `(min-width: 1024px)` | Screens that are redirected, e.g. `(min-width: 1300px)` to leave smaller laptops alone |
+
+The card has a visual editor for both options. In the editor's preview it shows a short summary instead of redirecting.
+

@@ -1096,6 +1096,8 @@
       document.getElementById('link-log').textContent = `Navigated to ${location.pathname}`;
       const pagerLog = document.getElementById('pager-log');
       if (pagerLog) pagerLog.textContent = `Navigated to ${location.pathname}`;
+      const redirectLog = document.getElementById('redirect-log');
+      if (redirectLog && location.pathname === '/redirect-target') redirectLog.textContent = `Navigated to ${location.pathname}`;
       history.replaceState(null, '', '/testbed.html');
     });
   </script>
@@ -1128,6 +1130,26 @@
       ev.target.textContent = 'Hide page arrows';
     });
     // The link card's location-changed listener above logs navigation here too.
+  </script>
+  <hr class="divider">
+
+  <h1>Paul's Redirect Card</h1>
+  <p class="subtitle">Takes no space. Redirects to /redirect-target only when this page was opened at <code>/</code> (not /testbed.html) on a screen at least 1024px wide, once per tab. Navigation is logged below instead of happening.</p>
+  <section>
+    <div id="redirect-host"></div>
+    <p class="subtitle" id="redirect-log">No redirect.</p>
+    <p class="subtitle" id="redirect-decision"></p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-redirect-card');
+    const card = document.createElement('paul-redirect-card');
+    card.setConfig({ type: 'custom:paul-redirect-card', navigation_path: '/redirect-target' });
+    card.hass = { states: {} };
+    document.getElementById('redirect-host').appendChild(card);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById('redirect-decision').textContent = `Decision: ${card.decision}`;
+    }));
   </script>
 </body>
 </html>

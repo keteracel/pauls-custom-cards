@@ -3,6 +3,7 @@ import './cards/flow-card/flow-card.js';
 import './cards/wind-card/wind-card.js';
 import './cards/link-card/link-card.js';
 import './cards/pager-card/pager-card.js';
+import './cards/redirect-card/redirect-card.js';
 
 declare global {
   interface Window {
@@ -63,6 +64,16 @@ if (!window.customCards.some(c => c.type === 'paul-pager-card')) {
     type: 'paul-pager-card',
     name: "Paul's Pager Card",
     description: 'Tall arrow buttons on the screen edges (and swipe) to step through a set of views.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-redirect-card')) {
+  window.customCards.push({
+    type: 'paul-redirect-card',
+    name: "Paul's Redirect Card",
+    description: 'Takes no space. Opening Home Assistant on a wide screen goes to another dashboard instead, e.g. a desktop layout.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });
