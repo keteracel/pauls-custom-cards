@@ -75,6 +75,14 @@ export class GaugeCard extends LitElement {
     if (config.unit_position != null && config.unit_position !== 'before' && config.unit_position !== 'after') {
       throw new Error(`unit_position must be "before" or "after" (got ${config.unit_position}).`);
     }
+    if (config.scale != null) {
+      const ok = typeof config.scale === 'number'
+        ? Number.isFinite(config.scale) && config.scale > 0
+        : typeof config.scale === 'string' && config.scale.includes('.');
+      if (!ok) {
+        throw new Error(`scale must be a number above 0 or an entity ID, e.g. input_number.high_spend (got ${config.scale}).`);
+      }
+    }
     if (config.clamp_negative != null && typeof config.clamp_negative !== 'boolean') {
       throw new Error(`clamp_negative must be true or false (got ${config.clamp_negative}).`);
     }
@@ -99,6 +107,8 @@ export class GaugeCard extends LitElement {
       const oldHass = changedProperties.get('hass') as HomeAssistant | undefined;
       return !oldHass ||
         oldHass.states[this._config.entity] !== this.hass.states[this._config.entity] ||
+        (typeof this._config.scale === 'string' &&
+          oldHass.states[this._config.scale] !== this.hass.states[this._config.scale]) ||
         // theme switch (incl. light/dark): var(--…) gradient colors need re-resolving
         oldHass.themes !== this.hass.themes ||
         oldHass.selectedTheme !== this.hass.selectedTheme;
@@ -107,8 +117,26 @@ export class GaugeCard extends LitElement {
   }
 
   // Fix #2: in-gap values now return the level immediately below instead of sorted[0]
-  private _getCurrentLevel(value: number): GaugeLevelConfig {
-    const sorted = this._cachedLevels;
+  // The scale's current value: undefined when no scale is set, null when the scale
+  // entity is missing or not a number above 0 (the gauge then shows no level).
+  private _getScale(): number | null | undefined {
+    const scale = this._config.scale;
+    if (scale == null) return undefined;
+    if (typeof scale === 'number') return scale;
+    const value = Number(this.hass.states[scale]?.state);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  // With a scale, level min/max are percentages of it: 50 with a scale of 6 is 3.
+  // Scaling by a positive number keeps the levels in sorted order.
+  private _getLevels(): GaugeLevelConfig[] {
+    const scale = this._getScale();
+    if (scale === undefined) return this._cachedLevels;
+    if (scale === null) return [];
+    return this._cachedLevels.map(l => ({ ...l, min: l.min * scale / 100, max: l.max * scale / 100 }));
+  }
+
+  private _getCurrentLevel(sorted: GaugeLevelConfig[], value: number): GaugeLevelConfig {
     const matched = sorted.find(l => value >= l.min && value < l.max);
     if (matched) return matched;
     if (value >= sorted[sorted.length - 1].max) return sorted[sorted.length - 1];
@@ -161,15 +189,15 @@ export class GaugeCard extends LitElement {
   }
 
   // Fix #6: accepts pre-computed level so render() doesn't call _getCurrentLevel twice
-  private _computeBackgroundColor(value: number, level: GaugeLevelConfig): string {
+  private _computeBackgroundColor(levels: GaugeLevelConfig[], value: number, level: GaugeLevelConfig): string {
     if (this._config.color_mode !== 'gradient') return level.color;
 
     const range = level.max - level.min;
     if (range <= 0) return level.color;
 
     const t = Math.max(0, Math.min(1, (value - level.min) / range));
-    const idx = this._cachedLevels.indexOf(level);
-    const nextLevel = this._cachedLevels[idx + 1];
+    const idx = levels.indexOf(level);
+    const nextLevel = levels[idx + 1];
 
     return this._interpolateColor(level.color, nextLevel ? nextLevel.color : level.color, t);
   }
@@ -251,8 +279,9 @@ export class GaugeCard extends LitElement {
     const rawValue = this._config.clamp_negative ? Math.max(0, signedValue) : signedValue;
 
     // Fix #6: compute level once and pass to color function — no double resolution
-    const level = isNumeric ? this._getCurrentLevel(rawValue) : undefined;
-    const bgColor = isNumeric && level ? this._computeBackgroundColor(rawValue, level) : undefined;
+    const levels = this._getLevels();
+    const level = isNumeric && levels.length ? this._getCurrentLevel(levels, rawValue) : undefined;
+    const bgColor = isNumeric && level ? this._computeBackgroundColor(levels, rawValue, level) : undefined;
     const icon = level?.icon ?? 'mdi:help-circle-outline';
     const friendlyName = this._config.name ?? stateObj.attributes.friendly_name ?? this._config.entity;
     const unit = this._config.unit ?? (stateObj.attributes.unit_of_measurement as string | undefined) ?? '';

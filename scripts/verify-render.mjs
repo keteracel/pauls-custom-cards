@@ -238,6 +238,83 @@ assert(units.negative.text === '-£1.20', `negative with unit before gives "-£1
 assert(units.hidden.text === '2.35', `show_unit: false hides a leading unit too (got "${units.hidden.text}")`);
 assert(/unit_position must be "before" or "after"/.test(units.error ?? ''), `invalid unit_position is rejected (got "${units.error}")`);
 
+console.log('\nGauge card scale checks:');
+
+// With scale, level min/max are % of it; an entity scale follows that entity's state.
+const scaled = await page.evaluate(async () => {
+  const levels = [
+    { min: 0, max: 50, icon: 'mdi:low', color: '#00ff00' },
+    { min: 50, max: 100, icon: 'mdi:mid', color: '#ffff00' },
+    { min: 100, max: 200, icon: 'mdi:high', color: '#ff0000' },
+  ];
+  const st = (id, state) => ({ [id]: { entity_id: id, state: String(state), attributes: {} } });
+  const el = document.createElement('paul-gauge-card');
+  document.body.appendChild(el);
+  const read = async (spend, scaleState, config = {}) => {
+    el.setConfig({ type: 'custom:paul-gauge-card', entity: 'sensor.spend', scale: 'input_number.high', levels, ...config });
+    el.hass = { states: { ...st('sensor.spend', spend), ...(scaleState === undefined ? {} : st('input_number.high', scaleState)) } };
+    await el.updateComplete;
+    const sr = el.shadowRoot;
+    return { icon: sr.querySelector('.gauge-icon ha-icon').getAttribute('icon'), value: sr.querySelector('.gauge-value').textContent.trim() };
+  };
+  const r = {
+    low: await read('2.99', '6'),
+    mid: await read('3', '6'),
+    high: await read('6.5', '6'),
+    raised: await read('6.5', '7'),            // same spend, higher threshold → amber
+    numeric: await read('3.6', undefined, { scale: 7 }),
+    missing: await read('3', undefined),
+    zero: await read('3', '0'),
+    text: await read('3', 'unavailable'),
+  };
+  // Changing only the scale entity re-renders the card.
+  el.setConfig({ type: 'custom:paul-gauge-card', entity: 'sensor.spend', scale: 'input_number.high', levels });
+  el.hass = { states: { ...st('sensor.spend', '4'), ...st('input_number.high', '6') } };
+  await el.updateComplete;
+  el.hass = { states: { ...st('sensor.spend', '4'), ...st('input_number.high', '10') } };
+  await el.updateComplete;
+  r.rerender = el.shadowRoot.querySelector('.gauge-icon ha-icon').getAttribute('icon');
+  el.remove();
+
+  r.errors = [];
+  for (const scale of [0, -5, 'not-an-entity', NaN]) {
+    try {
+      document.createElement('paul-gauge-card').setConfig({ type: 'x', entity: 'sensor.spend', scale, levels });
+      r.errors.push(null);
+    } catch (e) { r.errors.push(e.message); }
+  }
+
+  // Editor: the two Scale fields map back to one `scale` option.
+  const editor = await customElements.get('paul-gauge-card').getConfigElement();
+  const base = { type: 'custom:paul-gauge-card', entity: 'sensor.spend', levels };
+  const emit = (config, value) => new Promise((resolve) => {
+    editor.setConfig(config);
+    editor.addEventListener('config-changed', (e) => resolve(e.detail.config), { once: true });
+    editor._scaleChanged(new CustomEvent('value-changed', { detail: { value } }));
+  });
+  r.editor = {
+    entity: (await emit(base, { scale_entity: 'input_number.high' })).scale,
+    number: (await emit(base, { scale_value: 6 })).scale,
+    both: (await emit(base, { scale_entity: 'input_number.high', scale_value: 6 })).scale,
+    cleared: 'scale' in (await emit({ ...base, scale: 'input_number.high' }, { scale_entity: '' })),
+  };
+  return r;
+});
+assert(scaled.low.icon === 'mdi:low', `scale 6: £2.99 is below 50% → low (got ${scaled.low.icon})`);
+assert(scaled.mid.icon === 'mdi:mid', `scale 6: £3 is 50% → medium (got ${scaled.mid.icon})`);
+assert(scaled.high.icon === 'mdi:high', `scale 6: £6.50 is above 100% → high (got ${scaled.high.icon})`);
+assert(scaled.raised.icon === 'mdi:mid', `raising the helper to 7 moves £6.50 to medium (got ${scaled.raised.icon})`);
+assert(scaled.numeric.icon === 'mdi:mid', `a numeric scale works too: 3.6 of 7 → medium (got ${scaled.numeric.icon})`);
+assert(scaled.missing.icon === 'mdi:help-circle-outline' && scaled.missing.value === '3.00', `missing scale entity: value shown, no level (got ${JSON.stringify(scaled.missing)})`);
+assert(scaled.zero.icon === 'mdi:help-circle-outline', `scale entity at 0: no level (got ${scaled.zero.icon})`);
+assert(scaled.text.icon === 'mdi:help-circle-outline', `unavailable scale entity: no level (got ${scaled.text.icon})`);
+assert(scaled.rerender === 'mdi:low', `changing only the scale entity re-renders (got ${scaled.rerender})`);
+assert(scaled.errors.every((e) => /scale must be a number above 0 or an entity ID/.test(e ?? '')), `invalid scales are rejected (got ${JSON.stringify(scaled.errors)})`);
+assert(scaled.editor.entity === 'input_number.high', `editor: picking an entity sets scale to it (got ${scaled.editor.entity})`);
+assert(scaled.editor.number === 6, `editor: a fixed number sets scale to it (got ${scaled.editor.number})`);
+assert(scaled.editor.both === 'input_number.high', `editor: entity wins over the number (got ${scaled.editor.both})`);
+assert(scaled.editor.cleared === false, 'editor: clearing both removes scale');
+
 console.log('\nTheme-variable color checks:');
 
 // Gradient mode mixes var(--…) colors using the current theme values.

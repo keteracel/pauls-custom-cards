@@ -79,6 +79,7 @@ levels:
 |--------|------|---------|-------------|
 | `entity` | string | **required** | Entity ID of a numeric sensor |
 | `levels` | list | **required** | One or more level definitions (see below) |
+| `scale` | number \| entity ID | — | When set, level `min`/`max` are percentages of this value. Use an entity such as an `input_number` helper to adjust many gauges at once. See [Scale levels from a helper](#scale-levels-from-a-helper) |
 | `color_mode` | `distinct` \| `gradient` | `distinct` | `distinct` shows a flat colour per level; `gradient` interpolates between level colours based on the exact sensor value |
 | `name` | string | entity friendly name | Override the display name |
 | `unit` | string | entity unit | Override the unit of measurement |
@@ -88,6 +89,22 @@ levels:
 | `show_unit` | boolean | `true` | Show the unit next to the value |
 | `unit_position` | `after` \| `before` | `after` | Put the unit after the value (`21.50 °C`) or before it (`£2.35`), e.g. for currencies. A negative value shows as `-£1.20` |
 | `tap_action` | [action](https://www.home-assistant.io/dashboards/actions/#tap-action) | `{ action: more-info }` | What a tap does. Defaults to opening the entity's more-info dialog (with its history graph). Set `{ action: none }` for a passive, non-clickable gauge. Also supports `navigate`, `url`, etc. |
+
+#### Scale levels from a helper
+
+Set `scale` and each level's `min` and `max` become **percentages** of it. Point `scale` at a [Number helper](https://www.home-assistant.io/integrations/input_number/) and you can move every gauge's levels at once, from the UI, without editing any YAML:
+
+```yaml
+type: custom:paul-gauge-card
+entity: sensor.electricity_spend_today
+scale: input_number.high_electricity_spend   # e.g. 6.0, or a plain number
+levels:                                      # min/max are % of scale
+  - { min: 0,   max: 50,  icon: mdi:lightning-bolt, color: "var(--success-color, #4caf50)" }        # £0–3
+  - { min: 50,  max: 100, icon: mdi:lightning-bolt, color: "var(--warning-color, #ff9800)" }        # £3–6
+  - { min: 100, max: 200, icon: mdi:lightning-bolt-circle, color: "var(--error-color, #f44336)" }   # £6+
+```
+
+Change the helper to `7` and the levels become £0–3.50, £3.50–7 and £7+ on every gauge that uses it. `scale` can be any entity with a numeric state above 0 (a helper, template sensor, …). If that entity is unavailable, the gauge still shows the value but no level colour.
 
 #### Level options
 

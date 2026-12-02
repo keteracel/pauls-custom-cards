@@ -34,5 +34,11 @@ export interface GaugeCardConfig {
    * Set `{ action: 'none' }` to make the gauge a passive display again.
    */
   tap_action?: ActionConfig;
+  /**
+   * When set, every level's min/max is a percentage of this value instead of a
+   * plain number. A number, or an entity ID (e.g. an input_number helper) whose
+   * state is used, so one helper can drive the levels of many gauges.
+   */
+  scale?: number | string;
   levels: GaugeLevelConfig[];
 }
