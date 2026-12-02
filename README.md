@@ -227,7 +227,7 @@ It redirects only when all of these are true, so it never fights you:
 
 - Home Assistant was opened at its root (`https://<your-ha>/`), which is what a browser, bookmark or login lands on. Choosing the dashboard from the sidebar, or a link straight to it, never redirects.
 - The screen matches `media_query` (by default at least 1024px wide, like HA's own "desktop" size).
-- It's the first time in this browser tab. Reloading, or coming back to the dashboard later, stays put.
+- It hasn't already decided since the page was loaded, so coming back to the dashboard later stays put. Typing the address again, a bookmark or a new tab is a new page load and redirects again. Reloading doesn't, as the address is then the dashboard's own.
 
 The redirect replaces the history entry, so Back doesn't return to the default dashboard.
 

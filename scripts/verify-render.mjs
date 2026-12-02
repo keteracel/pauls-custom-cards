@@ -510,10 +510,18 @@ await widePage.goto(`${base}/`, { waitUntil: 'load' });
 const wideFirst = await redirectState(widePage);
 assert(wideFirst.decision === 'redirect' && wideFirst.log === 'Navigated to /redirect-target',
   `opened at / on a wide screen: redirects (got ${JSON.stringify(wideFirst)})`);
+const secondCard = await widePage.evaluate(() => new Promise((resolve) => {
+  const card = document.createElement('paul-redirect-card');
+  card.setConfig({ type: 'custom:paul-redirect-card', navigation_path: '/redirect-target' });
+  document.body.appendChild(card);
+  requestAnimationFrame(() => requestAnimationFrame(() => { resolve(card.decision); card.remove(); }));
+}));
+assert(secondCard === 'already-handled', `the dashboard shown again in the same page load: no redirect (got ${secondCard})`);
+await widePage.goto(`${base}/testbed.html`, { waitUntil: 'load' });
 await widePage.goto(`${base}/`, { waitUntil: 'load' });
 const wideAgain = await redirectState(widePage);
-assert(wideAgain.decision === 'already-handled' && wideAgain.log === 'No redirect.',
-  `opened at / again in the same tab: no redirect (got ${JSON.stringify(wideAgain)})`);
+assert(wideAgain.decision === 'redirect' && wideAgain.log === 'Navigated to /redirect-target',
+  `address typed again in the same tab: redirects again (got ${JSON.stringify(wideAgain)})`);
 await wide.close();
 
 const narrow = await browser.newContext({ viewport: { width: 400, height: 900 } });

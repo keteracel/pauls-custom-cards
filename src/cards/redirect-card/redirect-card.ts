@@ -23,9 +23,9 @@ export type RedirectDecision = 'redirect' | 'preview' | 'narrow' | 'not-landing'
 
 /**
  * Whether to redirect. Only when Home Assistant was opened at its root ("/", which shows
- * the default dashboard), on a screen matching the media query, and only the first time in
- * this browser tab: choosing this dashboard yourself, reloading it, or coming back to it
- * never redirects.
+ * the default dashboard), on a screen matching the media query, and only once per page load:
+ * choosing this dashboard yourself, or coming back to it later, never redirects. (A reload
+ * doesn't land on "/" again: HA rewrites the address to the dashboard's own path.)
  */
 export function decide(o: { preview: boolean; mediaMatches: boolean; landingPath: string; handled: boolean }): RedirectDecision {
   if (o.preview) return 'preview';
@@ -35,7 +35,10 @@ export function decide(o: { preview: boolean; mediaMatches: boolean; landingPath
   return 'redirect';
 }
 
-const sessionKey = (path: string) => `paul-redirect-card:${path}`;
+// Targets already decided in this page load. Module state, so it lasts until the page is
+// loaded again (typing the address, a bookmark, a new tab), not across in-app navigation.
+// Not sessionStorage: that survives typing the address in the same tab, which should redirect.
+const decidedThisPageLoad = new Set<string>();
 
 @customElement('paul-redirect-card')
 export class RedirectCard extends LitElement {
@@ -99,20 +102,18 @@ export class RedirectCard extends LitElement {
 
   private _maybeRedirect(): void {
     if (!this._config || !this.isConnected || this.decision !== undefined) return;
-    const key = sessionKey(this._config.navigation_path);
-    let handled = false;
-    try { handled = sessionStorage.getItem(key) != null; } catch { /* storage blocked */ }
+    const target = this._config.navigation_path;
     this.decision = decide({
       preview: this.preview,
       mediaMatches: window.matchMedia(this._config.media_query!).matches,
       landingPath: landingPath(),
-      handled,
+      handled: decidedThisPageLoad.has(target),
     });
     if (this.decision === 'preview') {
       this.decision = undefined; // decide again if it's later shown for real
       return;
     }
-    try { sessionStorage.setItem(key, this.decision); } catch { /* storage blocked */ }
+    decidedThisPageLoad.add(target);
     // Replace, so Back doesn't return to this dashboard.
     if (this.decision === 'redirect') navigate(this, this._config.navigation_path, true);
   }

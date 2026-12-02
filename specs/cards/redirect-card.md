@@ -20,9 +20,8 @@ Device-appropriate default dashboards. Home Assistant has one default dashboard 
 - Redirects only when all hold (`decide()`, exported):
   - The page was loaded at `/` (the path of the `PerformanceNavigationTiming` entry, so in-app navigation since doesn't count). HA's root shows the default dashboard; a browser, bookmark or login lands there. Opening the dashboard from the sidebar or by its own URL is a deliberate choice and isn't overridden.
   - `media_query` matches.
-  - `sessionStorage` has no `paul-redirect-card:<navigation_path>` entry. The entry is written with the decision on the first non-preview decision, so it acts at most once per browser tab: reloads and later visits stay put.
+  - Nothing has decided for this `navigation_path` since the page was loaded (a module-level set, filled on the first non-preview decision). So in-app visits to the dashboard later stay put, while typing the address, a bookmark or a new tab is a new page load and redirects again. A reload doesn't land on `/`: HA rewrites the address to the default dashboard's path on load. Not `sessionStorage`, which survives typing the address in the same tab and so stopped that from redirecting.
 - Navigates with `custom-card-helpers`' `navigate` with `replace: true`, so Back doesn't return to the default dashboard.
-- If `sessionStorage` is blocked, it still decides, but can't remember it.
 
 ## Validation (`setConfig()`)
 - `navigation_path` must be a string starting with `/`.
