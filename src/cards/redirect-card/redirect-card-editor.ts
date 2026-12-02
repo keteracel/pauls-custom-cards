@@ -51,7 +51,7 @@ export class RedirectCardEditor extends LitElement {
         ></ha-form>
         <p class="hint">
           Put this on your default dashboard. When Home Assistant is opened on a wide screen it
-          goes to the path above, e.g. <code>/dashboard-desktop</code>, once per browser tab.
+          goes to the path above, e.g. <code>/dashboard-desktop</code>, once each time it's opened.
           Choosing this dashboard yourself never redirects.
         </p>
       </div>
