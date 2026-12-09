@@ -4,6 +4,7 @@ import './cards/wind-card/wind-card.js';
 import './cards/link-card/link-card.js';
 import './cards/pager-card/pager-card.js';
 import './cards/redirect-card/redirect-card.js';
+import './cards/camera-rotator-card/camera-rotator-card.js';
 
 declare global {
   interface Window {
@@ -74,6 +75,16 @@ if (!window.customCards.some(c => c.type === 'paul-redirect-card')) {
     type: 'paul-redirect-card',
     name: "Paul's Redirect Card",
     description: 'Takes no space. Opening Home Assistant on a wide screen goes to another dashboard instead, e.g. a desktop layout.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-camera-rotator-card')) {
+  window.customCards.push({
+    type: 'paul-camera-rotator-card',
+    name: "Paul's Camera Rotator Card",
+    description: 'Shows a list of cameras one at a time, moving to the next every few seconds. Tap for the live picture.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });

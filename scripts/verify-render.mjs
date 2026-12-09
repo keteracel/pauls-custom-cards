@@ -537,6 +537,71 @@ const redirectErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', na
 assert(/navigation_path must be a path/.test(redirectErrors[0] ?? '') && /navigation_path must be a path/.test(redirectErrors[1] ?? '')
   && /media_query must be/.test(redirectErrors[2] ?? ''), `bad configs are rejected (got ${JSON.stringify(redirectErrors)})`);
 
+console.log('\nCamera rotator card checks:');
+
+const camState = () => page.evaluate(() => {
+  const card = document.querySelector('paul-camera-rotator-card');
+  const root = card.shadowRoot;
+  const shown = [...root.querySelectorAll('.layer.shown')].pop();
+  return {
+    index: card.index,
+    layers: root.querySelectorAll('.layer').length,
+    dots: [...root.querySelectorAll('.dot')].map((d) => (d.disabled ? 'x' : d.classList.contains('current') ? 'o' : '-')).join(''),
+    name: shown?.querySelector('.name')?.textContent,
+  };
+});
+await page.evaluate(() => document.querySelector('#camera-host').scrollIntoView());
+await page.waitForFunction(() => document.querySelector('paul-camera-rotator-card')?.shadowRoot?.querySelector('.layer.shown'));
+const camStart = await camState();
+assert(camStart.index === 0 && camStart.dots === 'ox--' && camStart.name === 'Gate',
+  `starts on the first camera, the unavailable one's dot disabled (got ${JSON.stringify(camStart)})`);
+await page.locator('#camera-host').screenshot({ path: join(OUT, 'camera-rotator.png') });
+await page.waitForFunction(() => document.querySelector('paul-camera-rotator-card').index !== 0, null, { timeout: 5000 });
+await page.waitForTimeout(1300);
+const camNext = await camState();
+assert(camNext.index === 2 && camNext.name === 'Stable yard' && camNext.layers === 1,
+  `moves on after the interval, skipping the unavailable camera, with its YAML name, and drops the old picture (got ${JSON.stringify(camNext)})`);
+const camJump = await page.evaluate(async () => {
+  const card = document.querySelector('paul-camera-rotator-card');
+  card.shadowRoot.querySelectorAll('.dot')[3].click();
+  await new Promise((r) => setTimeout(r, 1300));
+  return card.index;
+});
+assert(camJump === 3, `tapping a dot shows that camera (got ${camJump})`);
+const camWrap = await page.evaluate(() => {
+  const card = document.querySelector('paul-camera-rotator-card');
+  card.step(1);
+  return card.index;
+});
+assert(camWrap === 0, `wraps from the last camera to the first (got ${camWrap})`);
+const camTap = await page.evaluate(async () => {
+  await new Promise((r) => setTimeout(r, 1300));
+  [...document.querySelector('paul-camera-rotator-card').shadowRoot.querySelectorAll('.layer.shown')].pop().click();
+  return document.getElementById('camera-log').textContent;
+});
+assert(camTap === 'More-info for camera.gate', `tapping the picture opens the camera (got "${camTap}")`);
+const camGone = await page.evaluate(async () => {
+  const card = document.querySelector('paul-camera-rotator-card');
+  const states = Object.fromEntries(Object.entries(window.cameraHass.states).map(([id, s]) =>
+    [id, id === 'camera.drive' ? s : { ...s, state: 'unavailable' }]));
+  card.hass = { states };
+  await card.updateComplete;
+  await new Promise((r) => setTimeout(r, 1300));
+  const onlyDrive = card.index;
+  card.hass = { states: Object.fromEntries(Object.entries(states).map(([id, s]) => [id, { ...s, state: 'unavailable' }])) };
+  await card.updateComplete;
+  const empty = card.shadowRoot.querySelector('.empty')?.textContent.replace(/\s+/g, ' ').trim();
+  card.hass = window.cameraHass;
+  return { onlyDrive, empty };
+});
+assert(camGone.onlyDrive === 3 && camGone.empty === 'Cameras unavailable',
+  `moves off a camera that goes unavailable; says so when none are left (got ${JSON.stringify(camGone)})`);
+const camErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', entities: ['sensor.x'] }, { type: 'x', entities: ['camera.a'], interval: 1 }, { type: 'x', entities: ['camera.a'], aspect_ratio: 'wide' }]
+  .map((c) => { try { document.createElement('paul-camera-rotator-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/must be a list of cameras/.test(camErrors[0] ?? '') && /is not a camera/.test(camErrors[1] ?? '')
+  && /interval must be/.test(camErrors[2] ?? '') && /aspect_ratio must/.test(camErrors[3] ?? ''),
+  `bad configs are rejected (got ${JSON.stringify(camErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });

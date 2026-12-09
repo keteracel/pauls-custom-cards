@@ -24,6 +24,10 @@ Tall, thin arrow buttons on the left and right edges of the screen that step thr
 
 An invisible card for your default dashboard. When Home Assistant is opened on a wide screen, it goes to another dashboard instead, so phones get a phone layout and desktops a desktop one.
 
+### Paul's Camera Rotator Card (`paul-camera-rotator-card`)
+
+Shows a list of cameras one at a time, moving to the next every few seconds, with dots to jump to one. Tap the picture for that camera's live view.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -42,6 +46,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Link | 6 (minimum 3) | 1 row |
 | Pager | full width | takes no space; the arrows sit on the screen edges |
 | Redirect | full width | takes no space |
+| Camera rotator | 12 (minimum 6) | fits the picture (16:9 by default) |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -240,3 +245,27 @@ The redirect replaces the history entry, so Back doesn't return to the default d
 
 The card has a visual editor for both options. In the editor's preview it shows a short summary instead of redirecting.
 
+### Camera Rotator Card
+
+```yaml
+type: custom:paul-camera-rotator-card
+interval: 10
+entities:
+  - camera.front_door
+  - entity: camera.drive_main
+    name: Drive
+```
+
+Each camera is shown with Home Assistant's own picture card, so snapshots refresh and tapping opens the camera as usual. The next camera loads behind the current one and fades in once its picture is ready. Unavailable cameras are skipped (their dot is dimmed). The rotation pauses while the card is off screen or the browser tab is hidden, and tapping a dot restarts the timer.
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `entities` | list | — | The cameras, in order: `camera.*` IDs, or `{ entity, name }` to rename one (required) |
+| `interval` | number | `10` | Seconds each camera is shown (3 or more) |
+| `camera_view` | `auto` or `live` | `auto` | `auto` shows snapshots, refreshed about every 10 seconds. `live` streams the camera on screen; a new stream starts at every change, so use a longer `interval` |
+| `aspect_ratio` | text | `16:9` | Shape of the picture, e.g. `4:3` |
+| `show_name` | boolean | `true` | The camera's name along the bottom |
+
+The card has a visual editor for every option; use the code editor to rename cameras.
