@@ -1151,5 +1151,35 @@
       document.getElementById('redirect-decision').textContent = `Decision: ${card.decision}`;
     }));
   </script>
+  <hr class="divider">
+
+  <h1>Paul's Camera Rotator Card</h1>
+  <p class="subtitle">Three cameras every 3 s (the Barn is unavailable, so it's skipped and its dot is dimmed). Outside HA it shows each camera's entity picture; in HA, HA's own picture-entity card.</p>
+  <section>
+    <div id="camera-host" style="width: 480px"></div>
+    <p class="subtitle" id="camera-log">Tap the picture for more-info…</p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-camera-rotator-card');
+    const svg = (fill, text) => 'data:image/svg+xml,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="${fill}"/>` +
+      `<text x="320" y="190" font-size="48" font-family="sans-serif" fill="#fff" text-anchor="middle">${text}</text></svg>`);
+    const cam = (id, name, fill, state = 'idle') => [id, { entity_id: id, state, attributes: { friendly_name: name, entity_picture: svg(fill, name) } }];
+    window.cameraHass = { states: Object.fromEntries([
+      cam('camera.gate', 'Gate', '#2a6f97'),
+      cam('camera.barn', 'Barn', '#6a4c93', 'unavailable'),
+      cam('camera.yard', 'Yard', '#43aa8b'),
+      cam('camera.drive', 'Drive', '#c05746'),
+    ]) };
+    const card = document.createElement('paul-camera-rotator-card');
+    card.setConfig({ type: 'custom:paul-camera-rotator-card', interval: 3,
+      entities: ['camera.gate', 'camera.barn', { entity: 'camera.yard', name: 'Stable yard' }, 'camera.drive'] });
+    card.hass = window.cameraHass;
+    card.addEventListener('hass-more-info', (ev) => {
+      document.getElementById('camera-log').textContent = `More-info for ${ev.detail.entityId}`;
+    });
+    document.getElementById('camera-host').appendChild(card);
+  </script>
 </body>
 </html>
