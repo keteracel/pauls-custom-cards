@@ -5,6 +5,7 @@ import './cards/link-card/link-card.js';
 import './cards/pager-card/pager-card.js';
 import './cards/redirect-card/redirect-card.js';
 import './cards/camera-rotator-card/camera-rotator-card.js';
+import './cards/toggle-card/toggle-card.js';
 
 declare global {
   interface Window {
@@ -85,6 +86,16 @@ if (!window.customCards.some(c => c.type === 'paul-camera-rotator-card')) {
     type: 'paul-camera-rotator-card',
     name: "Paul's Camera Rotator Card",
     description: 'Shows a list of cameras one at a time, moving to the next every few seconds. Tap for the live picture.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-toggle-card')) {
+  window.customCards.push({
+    type: 'paul-toggle-card',
+    name: "Paul's Toggle Card",
+    description: 'An on/off switch where each state has its own label, colour and icon, e.g. red Heating / blue Cooling.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });
