@@ -28,6 +28,10 @@ An invisible card for your default dashboard. When Home Assistant is opened on a
 
 Shows a list of cameras one at a time, moving to the next every few seconds, with dots to jump to one. Tap the picture for that camera's live view.
 
+### Paul's Toggle Card (`paul-toggle-card`)
+
+An on/off switch where both states have their own label, colour and icon, for settings that are a choice between two modes rather than on and off, such as red **Heating** and blue **Cooling**.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -47,6 +51,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Pager | full width | takes no space; the arrows sit on the screen edges |
 | Redirect | full width | takes no space |
 | Camera rotator | 12 (minimum 6) | fits the picture (16:9 by default) |
+| Toggle | 6 (minimum 4) | 1 row |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -269,3 +274,27 @@ Each camera is shown with Home Assistant's own picture card, so snapshots refres
 | `show_name` | boolean | `true` | The camera's name along the bottom |
 
 The card has a visual editor for every option; use the code editor to rename cameras.
+
+### Toggle Card
+
+```yaml
+type: custom:paul-toggle-card
+entity: input_boolean.cooling_mode
+name: Heating / cooling
+off: { label: Heating, color: "#a3192d", icon: mdi:radiator }
+on: { label: Cooling, color: "#1d5fa8", icon: mdi:snowflake }
+```
+
+Tapping the switch turns the entity on or off (`homeassistant.turn_on` / `turn_off`, so it works for input booleans, switches, lights and fans). The new state shows straight away, then follows Home Assistant. Tapping the rest of the card opens the entity's details. While the entity is unavailable the switch is greyed out and does nothing.
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `entity` | entity ID | — | The on/off entity (required) |
+| `name` | text | the entity's name | Card title |
+| `icon` | icon | the entity's icon | Icon for both states, unless a state sets its own |
+| `off` | map | `{ label: Off }`, grey | The off state: `label`, `color` (any CSS colour), `icon` |
+| `on` | map | `{ label: On }`, the theme's switch colour | The on state: `label`, `color`, `icon` |
+
+The card has a visual editor for every option.

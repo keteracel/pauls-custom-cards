@@ -1181,5 +1181,54 @@
     });
     document.getElementById('camera-host').appendChild(card);
   </script>
+  <hr class="divider">
+
+  <h1>Paul's Toggle Card</h1>
+  <p class="subtitle">Each state has its own label, colour and icon. Tapping the switch calls homeassistant.turn_on/off (the mock flips the state after 300 ms); tapping the rest opens more-info.</p>
+  <section>
+    <div id="toggle-grid" style="display: grid; grid-template-columns: repeat(2, 300px); gap: 8px;"></div>
+    <p class="subtitle" id="toggle-log">Tap a switch…</p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-toggle-card');
+    const states = {
+      'input_boolean.cooling_mode': { entity_id: 'input_boolean.cooling_mode', state: 'off', attributes: { friendly_name: 'Cooling mode' } },
+      'input_boolean.cooling_on': { entity_id: 'input_boolean.cooling_on', state: 'on', attributes: { friendly_name: 'Cooling mode' } },
+      'switch.pump': { entity_id: 'switch.pump', state: 'on', attributes: { friendly_name: 'Pump' } },
+      'switch.gone': { entity_id: 'switch.gone', state: 'unavailable', attributes: { friendly_name: 'Garage heater' } },
+    };
+    const cards = [];
+    window.toggleCalls = [];
+    const hass = () => ({
+      states: { ...states },
+      callService: (domain, service, data) => {
+        window.toggleCalls.push(`${domain}.${service} ${data.entity_id}`);
+        document.getElementById('toggle-log').textContent = `Called ${domain}.${service} for ${data.entity_id}`;
+        setTimeout(() => {
+          states[data.entity_id] = { ...states[data.entity_id], state: service === 'turn_on' ? 'on' : 'off' };
+          const h = hass();
+          cards.forEach((c) => { c.hass = h; });
+        }, 300);
+        return Promise.resolve();
+      },
+    });
+    const heatCool = { name: 'Heating / cooling', off: { label: 'Heating', color: '#a3192d', icon: 'mdi:radiator' }, on: { label: 'Cooling', color: '#1d5fa8', icon: 'mdi:snowflake' } };
+    for (const cfg of [
+      { entity: 'input_boolean.cooling_mode', ...heatCool },
+      { entity: 'input_boolean.cooling_on', ...heatCool },
+      { entity: 'switch.pump' },
+      { entity: 'switch.gone' },
+    ]) {
+      const card = document.createElement('paul-toggle-card');
+      card.setConfig({ type: 'custom:paul-toggle-card', ...cfg });
+      card.hass = hass();
+      card.addEventListener('hass-more-info', (ev) => {
+        document.getElementById('toggle-log').textContent = `More-info for ${ev.detail.entityId}`;
+      });
+      cards.push(card);
+      document.getElementById('toggle-grid').appendChild(card);
+    }
+  </script>
 </body>
 </html>

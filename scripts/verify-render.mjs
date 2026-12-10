@@ -602,6 +602,62 @@ assert(/must be a list of cameras/.test(camErrors[0] ?? '') && /is not a camera/
   && /interval must be/.test(camErrors[2] ?? '') && /aspect_ratio must/.test(camErrors[3] ?? ''),
   `bad configs are rejected (got ${JSON.stringify(camErrors)})`);
 
+console.log('\nToggle card checks:');
+
+const toggles = () => page.evaluate(() => [...document.querySelectorAll('#toggle-grid paul-toggle-card')].map((c) => {
+  const r = c.shadowRoot;
+  const sw = r.querySelector('.switch');
+  return {
+    label: r.querySelector('.label').textContent.trim(),
+    checked: sw.getAttribute('aria-checked'),
+    disabled: sw.disabled,
+    color: getComputedStyle(sw).backgroundColor,
+    icon: r.querySelector('ha-icon').icon,
+  };
+}));
+await page.evaluate(() => document.querySelector('#toggle-grid').scrollIntoView());
+const t0 = await toggles();
+assert(t0[0].label === 'Heating' && t0[0].checked === 'false' && t0[0].color === 'rgb(163, 25, 45)' && t0[0].icon === 'mdi:radiator',
+  `off state: its label, red switch and icon (got ${JSON.stringify(t0[0])})`);
+assert(t0[1].label === 'Cooling' && t0[1].checked === 'true' && t0[1].color === 'rgb(29, 95, 168)' && t0[1].icon === 'mdi:snowflake',
+  `on state: its label, blue switch and icon (got ${JSON.stringify(t0[1])})`);
+assert(t0[2].label === 'On' && t0[3].label === 'Unavailable' && t0[3].disabled,
+  `defaults to On/Off; unavailable disables the switch (got ${JSON.stringify([t0[2], t0[3]])})`);
+await page.locator('#toggle-grid').screenshot({ path: join(OUT, 'toggle-cards.png') });
+const toggleTap = await page.evaluate(async () => {
+  window.toggleCalls.length = 0;
+  const card = document.querySelector('#toggle-grid paul-toggle-card');
+  card.shadowRoot.querySelector('.switch').click();
+  await card.updateComplete;
+  const pending = card.shadowRoot.querySelector('.label').textContent.trim();
+  await new Promise((r) => setTimeout(r, 500));
+  return { calls: [...window.toggleCalls], pending, after: card.shadowRoot.querySelector('.label').textContent.trim(), log: document.getElementById('toggle-log').textContent };
+});
+assert(JSON.stringify(toggleTap.calls) === '["homeassistant.turn_on input_boolean.cooling_mode"]' && toggleTap.pending === 'Cooling' && toggleTap.after === 'Cooling',
+  `tapping the switch turns it on, showing the new state at once (got ${JSON.stringify(toggleTap)})`);
+const back = await page.evaluate(async () => {
+  window.toggleCalls.length = 0;
+  const card = document.querySelector('#toggle-grid paul-toggle-card');
+  card.shadowRoot.querySelector('.switch').click();
+  await new Promise((r) => setTimeout(r, 500));
+  return { calls: [...window.toggleCalls], label: card.shadowRoot.querySelector('.label').textContent.trim() };
+});
+assert(JSON.stringify(back.calls) === '["homeassistant.turn_off input_boolean.cooling_mode"]' && back.label === 'Heating',
+  `tapping again turns it off (got ${JSON.stringify(back)})`);
+const otherTaps = await page.evaluate(() => {
+  window.toggleCalls.length = 0;
+  const cards = document.querySelectorAll('#toggle-grid paul-toggle-card');
+  cards[3].shadowRoot.querySelector('.switch').click();
+  cards[0].shadowRoot.querySelector('.name').click();
+  return { calls: window.toggleCalls.length, log: document.getElementById('toggle-log').textContent };
+});
+assert(otherTaps.calls === 0 && otherTaps.log === 'More-info for input_boolean.cooling_mode',
+  `unavailable switch does nothing; tapping the name opens more-info (got ${JSON.stringify(otherTaps)})`);
+const toggleErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', entity: 'nope' }, { type: 'x', entity: 'switch.a', on: 'blue' }]
+  .map((c) => { try { document.createElement('paul-toggle-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/entity must be/.test(toggleErrors[0] ?? '') && /entity must be/.test(toggleErrors[1] ?? '') && /on must be a map/.test(toggleErrors[2] ?? ''),
+  `bad configs are rejected (got ${JSON.stringify(toggleErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });
