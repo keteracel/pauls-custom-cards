@@ -1,0 +1,50 @@
+# Paul's Schedule Card — Reference Spec
+
+Reference spec for what `paul-schedule-card` (`src/cards/schedule-card/`) is supposed to do, so behavior isn't lost across sessions. This describes current, already-implemented behavior — not a plan.
+
+## Purpose
+A simple timetable editor for a heating schedule (or any on/off schedule) kept in ordinary helpers, so non-admin users (e.g. a wall display's login) can change it; HA's own schedule helper can only be edited by admins. Rows are day groups (e.g. weekdays, weekend), each with a fixed number of periods.
+
+## Config Schema
+| Field | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `rows` | list | yes | — | At least one |
+| `rows[].name` | string | yes | — | Row label |
+| `rows[].days` | list of `mon`…`sun` | no | none | Today's row gets the bright label and a "now" line |
+| `rows[].periods` | list | yes | — | At least one |
+| `rows[].periods[].enabled` | entity ID | yes | — | Any on/off entity |
+| `rows[].periods[].start` / `end` | entity ID | yes | — | Must be `input_datetime.*` (time only) |
+| `rows[].periods[].temperature` | entity ID | no | — | `input_number.*` or `number.*` |
+| `title` | string | no | none | Heading inside the card |
+| `step_minutes` | integer | no | 15 | Must divide 60 |
+| `color` | CSS colour | no | `var(--state-climate-heat-color, #ff8100)` | Set as `--schedule-color` |
+
+No visual editor (YAML only); `getStubConfig` returns a two-row example.
+
+## Rendering Behavior
+- Grid of three columns: row label, timeline, 40px round **+** button. An axis above the timelines labels 00, 06, 12, 18, 24; faint ticks at 6, 12 and 18.
+- Timeline: 40px tall, rounded, faint background. Each enabled period with valid times is a `button.block` positioned by start/end (% of the day), 75% of the colour (full colour with a 2px outline when selected), with `aria-label` "Row, HH:MM to HH:MM, T unit". It shows "T°" only if that fits at about 6px a character plus 4px, using the timeline width from a `ResizeObserver` (300px assumed before the first measurement).
+- A row whose `days` include today shows its label in the primary text colour and a 2px "now" line, moved every minute.
+- Editor (one at a time, under the grid): heading "Row · HH:MM–HH:MM" with a close button; steppers (label, 44px − button, value, 44px + button) for Start, End and (if configured) Temperature; a red **Delete period** button. Tinted with the colour.
+- `getGridOptions`: 12 columns (min 6), rows `auto`.
+
+## Times (`schedule-model.ts`)
+- `parseTime`: "HH:MM[:SS]" → minutes; for an end, 23:59 or later is 1440 (midnight). `formatTime`: 1440 → "24:00". `toEntityTime`: 1440 → "23:59:00".
+- `stepStart` / `stepEnd`: snap `value ± step` to the step grid, then clamp: the start between the previous enabled period's end (or 00:00) and `end − step`; the end between `start + step` and the next enabled period's start (or 24:00). So periods never overlap or cross midnight.
+- `freeSlot`: gaps between enabled periods of at least two steps; the first that can start at or after the last period's end, else the first; an hour long (less if the gap is shorter), starting at the last end (or 07:00 with none). null when there's no room.
+
+## Interaction
+- Tapping a block opens its editor; tapping it again (or close) closes it.
+- −/+ on Start/End call `input_datetime.set_datetime` with `time`; on Temperature, `<domain>.set_value` stepping by the entity's `step` (default 0.5) within its `min`/`max`. Each press saves straight away.
+- Sent values are shown at once and used as the base for the next press until HA reports them (or 5s pass); a rejected call drops them.
+- **+** (disabled when the row has no unused period or no room): sets the first unused period's start/end to `freeSlot`, turns its `enabled` on (`homeassistant.turn_on`), and opens it. **Delete period** turns `enabled` off and closes the editor.
+
+## Validation (`setConfig()`)
+- `rows` a non-empty list; each row a `name` and non-empty `periods`; `days` only `mon`…`sun`.
+- `enabled`, `start`, `end` must be entity IDs; `start`/`end` must be `input_datetime.*`; `temperature`, when given, `input_number.*` or `number.*`.
+- `step_minutes`, when given, a positive integer dividing 60.
+
+## Source files
+- `src/cards/schedule-card/schedule-card.ts` (card)
+- `src/cards/schedule-card/schedule-model.ts` (time logic)
+- `src/cards/schedule-card/types.ts`

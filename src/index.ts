@@ -6,6 +6,7 @@ import './cards/pager-card/pager-card.js';
 import './cards/redirect-card/redirect-card.js';
 import './cards/camera-rotator-card/camera-rotator-card.js';
 import './cards/toggle-card/toggle-card.js';
+import './cards/schedule-card/schedule-card.js';
 
 declare global {
   interface Window {
@@ -96,6 +97,16 @@ if (!window.customCards.some(c => c.type === 'paul-toggle-card')) {
     type: 'paul-toggle-card',
     name: "Paul's Toggle Card",
     description: 'An on/off switch where each state has its own label, colour and icon, e.g. red Heating / blue Cooling.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-schedule-card')) {
+  window.customCards.push({
+    type: 'paul-schedule-card',
+    name: "Paul's Schedule Card",
+    description: 'A day timeline per row (e.g. weekdays, weekend) of periods kept in helpers. Tap a period to change its times and temperature.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });
