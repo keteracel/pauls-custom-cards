@@ -663,7 +663,7 @@ console.log('\nSchedule card render checks:');
 await page.waitForFunction(() => document.querySelector('#schedule-host paul-schedule-card')?.shadowRoot?.querySelector('.block'));
 await page.evaluate(() => document.querySelector('#schedule-host').scrollIntoView());
 const sc = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
-const blocks = await page.evaluate(() => [...document.querySelector('#schedule-host paul-schedule-card').shadowRoot.querySelectorAll('.block')]
+const blocks = await page.evaluate(() => [...document.querySelector('#schedule-host paul-schedule-card').shadowRoot.querySelectorAll('.grid .block')]
   .map((b) => ({ label: b.getAttribute('aria-label'), text: b.textContent.trim(), left: b.style.left, width: b.style.width })));
 assert(blocks.length === 4, `four enabled periods drawn as blocks (got ${blocks.length})`);
 assert(blocks[0].label === 'Weekdays, 06:30 to 08:30, 22 °C' && blocks[0].text === '22°' && blocks[0].left.startsWith('27.08'),
@@ -672,14 +672,24 @@ assert(blocks[3].label === 'Weekend, 17:00 to 24:00, 21 °C', `an end of 23:59 r
 await page.locator('#schedule-host').screenshot({ path: join(OUT, 'schedule-card.png') });
 
 const open = await page.evaluate(async () => {
-  const sr = document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
-  sr.querySelector('.block').click();
+  const card = document.querySelector('#schedule-host paul-schedule-card');
+  const sr = card.shadowRoot;
+  const before = card.getBoundingClientRect().height;
+  sr.querySelector('.grid .block').click();
   await new Promise((r) => setTimeout(r, 50));
-  return { head: sr.querySelector('.ehead span')?.textContent.trim(), values: [...sr.querySelectorAll('.svalue')].map((v) => v.textContent.trim()) };
+  return {
+    head: sr.querySelector('dialog.popup .ehead span')?.textContent.trim(),
+    values: [...sr.querySelectorAll('.svalue')].map((v) => v.textContent.trim()),
+    modal: sr.querySelector('dialog.popup').open && sr.querySelector('dialog.popup').matches(':modal'),
+    preview: sr.querySelectorAll('.preview .block').length, selected: sr.querySelectorAll('.preview .block.selected').length,
+    sameHeight: Math.abs(card.getBoundingClientRect().height - before) < 1,
+  };
 });
-assert(open.head === 'Weekdays · 06:30–08:30' && JSON.stringify(open.values) === '["06:30","08:30","22 °C"]',
-  `tapping a block opens its editor (got ${JSON.stringify(open)})`);
-await page.locator('#schedule-host').screenshot({ path: join(OUT, 'schedule-card-editing.png') });
+assert(open.head === 'Weekdays · 06:30–08:30' && JSON.stringify(open.values) === '["06:30","08:30","22 °C"]' && open.modal,
+  `tapping a block opens its editor in a popup (got ${JSON.stringify(open)})`);
+assert(open.sameHeight && open.preview === 2 && open.selected === 1,
+  `the card keeps its height; the popup previews the row with the period picked out (got ${JSON.stringify(open)})`);
+await page.screenshot({ path: join(OUT, 'schedule-card-editing.png') });
 
 const steps = await page.evaluate(async () => {
   window.scheduleCalls.length = 0;
@@ -699,7 +709,7 @@ assert(JSON.stringify(steps.calls) === JSON.stringify([
 const clamp = await page.evaluate(async () => {
   window.scheduleCalls.length = 0;
   const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
-  sr().querySelectorAll('.block')[1].click();             // weekdays 18:00–22:00
+  sr().querySelectorAll('.grid .block')[1].click();             // weekdays 18:00–22:00
   await new Promise((r) => setTimeout(r, 50));
   const btn = (label) => sr().querySelector(`.sbtn[aria-label="${label}"]`);
   for (let i = 0; i < 20; i++) btn('End down').click();   // can't go below start + 15 min
@@ -714,7 +724,7 @@ const added = await page.evaluate(async () => {
   const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
   sr().querySelectorAll('.add')[0].click();
   await new Promise((r) => setTimeout(r, 400));
-  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.block').length, head: sr().querySelector('.ehead span')?.textContent.trim() };
+  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.grid .block').length, head: sr().querySelector('.ehead span')?.textContent.trim() };
 });
 assert(added.blocks === 5 && added.head === 'Weekdays · 18:15–19:15'
   && added.calls.includes('homeassistant.turn_on input_boolean.floor_heating_weekday_3_on'),
@@ -725,10 +735,31 @@ const deleted = await page.evaluate(async () => {
   const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
   sr().querySelector('.delete').click();
   await new Promise((r) => setTimeout(r, 400));
-  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.block').length, editor: !!sr().querySelector('.editor') };
+  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.grid .block').length, editor: !!sr().querySelector('.editor'), open: sr().querySelector('dialog.popup').open };
 });
-assert(JSON.stringify(deleted.calls) === '["homeassistant.turn_off input_boolean.floor_heating_weekday_3_on"]' && deleted.blocks === 4 && !deleted.editor,
-  `Delete turns the period off and closes the editor (got ${JSON.stringify(deleted)})`);
+assert(JSON.stringify(deleted.calls) === '["homeassistant.turn_off input_boolean.floor_heating_weekday_3_on"]' && deleted.blocks === 4 && !deleted.editor && !deleted.open,
+  `Delete turns the period off and closes the popup (got ${JSON.stringify(deleted)})`);
+const dismiss = await page.evaluate(async () => {
+  const sr = document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  const dialog = sr.querySelector('dialog.popup');
+  sr.querySelector('.grid .block').click();
+  await new Promise((r) => setTimeout(r, 50));
+  const opened = dialog.open;
+  dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // a tap on the backdrop targets the dialog itself
+  await new Promise((r) => setTimeout(r, 50));
+  const afterBackdrop = dialog.open;
+  sr.querySelector('.grid .block').click();
+  await new Promise((r) => setTimeout(r, 50));
+  sr.querySelector('.editor .ehead span').click();                    // a tap inside doesn't close it
+  await new Promise((r) => setTimeout(r, 50));
+  const afterInside = dialog.open;
+  return { opened, afterBackdrop, afterInside };
+});
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+const afterEscape = await page.evaluate(() => document.querySelector('#schedule-host paul-schedule-card').shadowRoot.querySelector('dialog.popup').open);
+assert(dismiss.opened && !dismiss.afterBackdrop && dismiss.afterInside && !afterEscape,
+  `a tap outside or Escape closes the popup; a tap inside doesn't (got ${JSON.stringify({ ...dismiss, afterEscape })})`);
 await page.evaluate(() => document.querySelector('#schedule-narrow').scrollIntoView());
 await page.locator('#schedule-narrow').screenshot({ path: join(OUT, 'schedule-card-narrow.png') });
 

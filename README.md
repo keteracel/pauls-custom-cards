@@ -34,7 +34,7 @@ An on/off switch where both states have their own label, colour and icon, for se
 
 ### Paul's Schedule Card (`paul-schedule-card`)
 
-A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons, or delete it; **+** adds a period. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
+A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons in a pop-up, or delete it; **+** adds a period. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
 
 ## Installation
 
@@ -56,7 +56,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Redirect | full width | takes no space |
 | Camera rotator | 12 (minimum 6) | fits the picture (16:9 by default) |
 | Toggle | 6 (minimum 4) | 1 row |
-| Schedule | 12 (minimum 6) | fits the rows (and the editor while it's open) |
+| Schedule | 12 (minimum 6) | fits the rows (the editor is a pop-up) |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -333,9 +333,9 @@ Each period is four helpers you create (Settings → Devices & services → Help
 
 The card only stores the timetable. Something else acts on it, such as a template sensor that works out the target temperature from the helpers, used by an automation or thermostat.
 
-- Tap a block to open its editor: −/+ move the start and end by `step_minutes` and the temperature by its helper's step (within its minimum and maximum). Every press saves straight away.
+- Tap a block to open its editor in a pop-up over the page (so the card stays the same height wherever it sits), with the row's timeline at the top to show the period among its neighbours. A tap outside, ✕ or Escape closes it. −/+ move the start and end by `step_minutes` and the temperature by its helper's step (within its minimum and maximum). Every press saves straight away.
 - A period can't overlap its neighbours or cross midnight; an end of 23:59 is midnight (shown as 24:00).
-- **+** switches on the row's first unused period, an hour long after the last one (or wherever there's room), and opens it. **Delete period** switches it off.
+- **+** switches on the row's first unused period, an hour long after the last one (or wherever there's room), and opens its pop-up. **Delete period** switches it off.
 - Today's row is highlighted, with a line at the current time.
 
 #### Options
