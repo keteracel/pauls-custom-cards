@@ -32,6 +32,10 @@ Shows a list of cameras one at a time, moving to the next every few seconds, wit
 
 An on/off switch where both states have their own label, colour and icon, for settings that are a choice between two modes rather than on and off, such as red **Heating** and blue **Cooling**.
 
+### Paul's Schedule Card (`paul-schedule-card`)
+
+A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons, or delete it; **+** adds a period. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -52,6 +56,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Redirect | full width | takes no space |
 | Camera rotator | 12 (minimum 6) | fits the picture (16:9 by default) |
 | Toggle | 6 (minimum 4) | 1 row |
+| Schedule | 12 (minimum 6) | fits the rows (and the editor while it's open) |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -298,3 +303,49 @@ Tapping the switch turns the entity on or off (`homeassistant.turn_on` / `turn_o
 | `on` | map | `{ label: On }`, the theme's switch colour | The on state: `label`, `color`, `icon` |
 
 The card has a visual editor for every option.
+
+### Schedule Card
+
+```yaml
+type: custom:paul-schedule-card
+rows:
+  - name: Weekdays
+    days: [mon, tue, wed, thu, fri]
+    periods:
+      - enabled: input_boolean.heating_weekday_1_on
+        start: input_datetime.heating_weekday_1_start
+        end: input_datetime.heating_weekday_1_end
+        temperature: input_number.heating_weekday_1_temperature
+      - enabled: input_boolean.heating_weekday_2_on
+        start: input_datetime.heating_weekday_2_start
+        end: input_datetime.heating_weekday_2_end
+        temperature: input_number.heating_weekday_2_temperature
+  - name: Weekend
+    days: [sat, sun]
+    periods:
+      - enabled: input_boolean.heating_weekend_1_on
+        start: input_datetime.heating_weekend_1_start
+        end: input_datetime.heating_weekend_1_end
+        temperature: input_number.heating_weekend_1_temperature
+```
+
+Each period is four helpers you create (Settings → Devices & services → Helpers): a toggle for whether it's used, two time-only date/time helpers for its start and end, and a number for its temperature. Give each row as many periods as it may need; unused ones are switched off and don't show.
+
+The card only stores the timetable. Something else acts on it, such as a template sensor that works out the target temperature from the helpers, used by an automation or thermostat.
+
+- Tap a block to open its editor: −/+ move the start and end by `step_minutes` and the temperature by its helper's step (within its minimum and maximum). Every press saves straight away.
+- A period can't overlap its neighbours or cross midnight; an end of 23:59 is midnight (shown as 24:00).
+- **+** switches on the row's first unused period, an hour long after the last one (or wherever there's room), and opens it. **Delete period** switches it off.
+- Today's row is highlighted, with a line at the current time.
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `rows` | list | — | Required. Each row: `name`, optional `days` (`mon` … `sun`) and `periods` |
+| `rows[].periods[]` | map | — | `enabled` (on/off entity), `start` and `end` (input_datetime, time only), optional `temperature` (input_number or number) |
+| `title` | text | none | Heading inside the card |
+| `step_minutes` | number | `15` | Minutes per −/+ press for start and end; must divide an hour |
+| `color` | colour | the theme's heating colour | Colour of the blocks and editor |
+
+Configure it in YAML; there's no visual editor.

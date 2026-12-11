@@ -1230,5 +1230,70 @@
       document.getElementById('toggle-grid').appendChild(card);
     }
   </script>
+  <hr class="divider">
+
+  <h1>Paul's Schedule Card</h1>
+  <p class="subtitle">Weekdays and weekend, four periods each, kept in helpers. Tap a period to edit it; −/+ call input_datetime.set_datetime, input_number.set_value and homeassistant.turn_on/off (the mock applies them after 150 ms).</p>
+  <section>
+    <div id="schedule-host" style="width: 520px;"></div>
+    <div id="schedule-narrow" style="width: 340px; margin-top: 12px;"></div>
+    <p class="subtitle" id="schedule-log">Tap a period…</p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-schedule-card');
+    const states = {};
+    const put = (id, state, attributes = {}) => { states[id] = { entity_id: id, state, attributes }; };
+    const init = {
+      weekday: [['06:30', '08:30', 22, 'on'], ['18:00', '22:00', 21, 'on'], ['12:00', '13:00', 21, 'off'], ['20:00', '21:00', 21, 'off']],
+      weekend: [['08:00', '11:00', 22, 'on'], ['17:00', '23:59', 21, 'on'], ['12:00', '13:00', 21, 'off'], ['20:00', '21:00', 21, 'off']],
+    };
+    for (const [g, ps] of Object.entries(init)) ps.forEach(([a, b, t, on], i) => {
+      const p = `floor_heating_${g}_${i + 1}`;
+      put(`input_boolean.${p}_on`, on);
+      put(`input_datetime.${p}_start`, `${a}:00`, { has_time: true, has_date: false });
+      put(`input_datetime.${p}_end`, `${b}:00`, { has_time: true, has_date: false });
+      put(`input_number.${p}_temperature`, String(t.toFixed(1)), { min: 15, max: 27, step: 0.5, unit_of_measurement: '°C' });
+    });
+    const cards = [];
+    window.scheduleStates = states;
+    window.scheduleCalls = [];
+    const hass = () => ({
+      states: { ...states },
+      callService: (domain, service, data) => {
+        const call = `${domain}.${service} ${data.entity_id}${data.time ? ' ' + data.time : ''}${data.value !== undefined ? ' ' + data.value : ''}`;
+        window.scheduleCalls.push(call);
+        document.getElementById('schedule-log').textContent = `Called ${call}`;
+        setTimeout(() => {
+          const s = states[data.entity_id];
+          const state = data.time ?? (data.value !== undefined ? Number(data.value).toFixed(1) : service === 'turn_on' ? 'on' : 'off');
+          states[data.entity_id] = { ...s, state };
+          const h = hass();
+          cards.forEach((c) => { c.hass = h; });
+        }, 150);
+        return Promise.resolve();
+      },
+    });
+    const period = (g, i) => ({
+      enabled: `input_boolean.floor_heating_${g}_${i}_on`,
+      start: `input_datetime.floor_heating_${g}_${i}_start`,
+      end: `input_datetime.floor_heating_${g}_${i}_end`,
+      temperature: `input_number.floor_heating_${g}_${i}_temperature`,
+    });
+    const config = {
+      type: 'custom:paul-schedule-card',
+      rows: [
+        { name: 'Weekdays', days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: [1, 2, 3, 4].map((i) => period('weekday', i)) },
+        { name: 'Weekend', days: ['sat', 'sun'], periods: [1, 2, 3, 4].map((i) => period('weekend', i)) },
+      ],
+    };
+    for (const [host, cfg] of [['schedule-host', config], ['schedule-narrow', { ...config, title: 'Schedule' }]]) {
+      const card = document.createElement('paul-schedule-card');
+      card.setConfig(cfg);
+      card.hass = hass();
+      cards.push(card);
+      document.getElementById(host).appendChild(card);
+    }
+  </script>
 </body>
 </html>

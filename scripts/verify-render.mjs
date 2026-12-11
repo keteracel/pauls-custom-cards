@@ -658,6 +658,90 @@ const toggleErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', enti
 assert(/entity must be/.test(toggleErrors[0] ?? '') && /entity must be/.test(toggleErrors[1] ?? '') && /on must be a map/.test(toggleErrors[2] ?? ''),
   `bad configs are rejected (got ${JSON.stringify(toggleErrors)})`);
 
+// --- Schedule card ---
+console.log('\nSchedule card render checks:');
+await page.waitForFunction(() => document.querySelector('#schedule-host paul-schedule-card')?.shadowRoot?.querySelector('.block'));
+await page.evaluate(() => document.querySelector('#schedule-host').scrollIntoView());
+const sc = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+const blocks = await page.evaluate(() => [...document.querySelector('#schedule-host paul-schedule-card').shadowRoot.querySelectorAll('.block')]
+  .map((b) => ({ label: b.getAttribute('aria-label'), text: b.textContent.trim(), left: b.style.left, width: b.style.width })));
+assert(blocks.length === 4, `four enabled periods drawn as blocks (got ${blocks.length})`);
+assert(blocks[0].label === 'Weekdays, 06:30 to 08:30, 22 °C' && blocks[0].text === '22°' && blocks[0].left.startsWith('27.08'),
+  `first block's label, text and position (got ${JSON.stringify(blocks[0])})`);
+assert(blocks[3].label === 'Weekend, 17:00 to 24:00, 21 °C', `an end of 23:59 reads as 24:00 (got ${blocks[3].label})`);
+await page.locator('#schedule-host').screenshot({ path: join(OUT, 'schedule-card.png') });
+
+const open = await page.evaluate(async () => {
+  const sr = document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  sr.querySelector('.block').click();
+  await new Promise((r) => setTimeout(r, 50));
+  return { head: sr.querySelector('.ehead span')?.textContent.trim(), values: [...sr.querySelectorAll('.svalue')].map((v) => v.textContent.trim()) };
+});
+assert(open.head === 'Weekdays · 06:30–08:30' && JSON.stringify(open.values) === '["06:30","08:30","22 °C"]',
+  `tapping a block opens its editor (got ${JSON.stringify(open)})`);
+await page.locator('#schedule-host').screenshot({ path: join(OUT, 'schedule-card-editing.png') });
+
+const steps = await page.evaluate(async () => {
+  window.scheduleCalls.length = 0;
+  const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  const btn = (label) => sr().querySelector(`.sbtn[aria-label="${label}"]`);
+  btn('Start down').click(); btn('Start down').click();   // two quick presses build on each other
+  btn('Temperature up').click();
+  await new Promise((r) => setTimeout(r, 400));
+  return { calls: [...window.scheduleCalls], values: [...sr().querySelectorAll('.svalue')].map((v) => v.textContent.trim()) };
+});
+assert(JSON.stringify(steps.calls) === JSON.stringify([
+  'input_datetime.set_datetime input_datetime.floor_heating_weekday_1_start 06:15:00',
+  'input_datetime.set_datetime input_datetime.floor_heating_weekday_1_start 06:00:00',
+  'input_number.set_value input_number.floor_heating_weekday_1_temperature 22.5',
+]) && JSON.stringify(steps.values) === '["06:00","08:30","22.5 °C"]', `−/+ save straight away, quick presses add up (got ${JSON.stringify(steps)})`);
+
+const clamp = await page.evaluate(async () => {
+  window.scheduleCalls.length = 0;
+  const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  sr().querySelectorAll('.block')[1].click();             // weekdays 18:00–22:00
+  await new Promise((r) => setTimeout(r, 50));
+  const btn = (label) => sr().querySelector(`.sbtn[aria-label="${label}"]`);
+  for (let i = 0; i < 20; i++) btn('End down').click();   // can't go below start + 15 min
+  for (let i = 0; i < 60; i++) btn('Start down').click(); // can't overlap 06:00–08:30
+  await new Promise((r) => setTimeout(r, 400));
+  return [...sr().querySelectorAll('.svalue')].map((v) => v.textContent.trim());
+});
+assert(JSON.stringify(clamp.slice(0, 2)) === '["08:30","18:15"]', `start and end stop at the neighbour and one step apart (got ${JSON.stringify(clamp)})`);
+
+const added = await page.evaluate(async () => {
+  window.scheduleCalls.length = 0;
+  const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  sr().querySelectorAll('.add')[0].click();
+  await new Promise((r) => setTimeout(r, 400));
+  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.block').length, head: sr().querySelector('.ehead span')?.textContent.trim() };
+});
+assert(added.blocks === 5 && added.head === 'Weekdays · 18:15–19:15'
+  && added.calls.includes('homeassistant.turn_on input_boolean.floor_heating_weekday_3_on'),
+  `+ adds an hour after the last period and opens it (got ${JSON.stringify(added)})`);
+
+const deleted = await page.evaluate(async () => {
+  window.scheduleCalls.length = 0;
+  const sr = () => document.querySelector('#schedule-host paul-schedule-card').shadowRoot;
+  sr().querySelector('.delete').click();
+  await new Promise((r) => setTimeout(r, 400));
+  return { calls: [...window.scheduleCalls], blocks: sr().querySelectorAll('.block').length, editor: !!sr().querySelector('.editor') };
+});
+assert(JSON.stringify(deleted.calls) === '["homeassistant.turn_off input_boolean.floor_heating_weekday_3_on"]' && deleted.blocks === 4 && !deleted.editor,
+  `Delete turns the period off and closes the editor (got ${JSON.stringify(deleted)})`);
+await page.evaluate(() => document.querySelector('#schedule-narrow').scrollIntoView());
+await page.locator('#schedule-narrow').screenshot({ path: join(OUT, 'schedule-card-narrow.png') });
+
+const scheduleErrors = await page.evaluate(() => [
+  { type: 'x' },
+  { type: 'x', rows: [{ name: 'A', periods: [{ enabled: 'input_boolean.a', start: 'sensor.a', end: 'input_datetime.b' }] }] },
+  { type: 'x', rows: [{ name: 'A', days: ['monday'], periods: [{ enabled: 'input_boolean.a', start: 'input_datetime.a', end: 'input_datetime.b' }] }] },
+  { type: 'x', step_minutes: 7, rows: [{ name: 'A', periods: [{ enabled: 'input_boolean.a', start: 'input_datetime.a', end: 'input_datetime.b' }] }] },
+].map((c) => { try { document.createElement('paul-schedule-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/rows must be a list/.test(scheduleErrors[0] ?? '') && /must be an input_datetime/.test(scheduleErrors[1] ?? '')
+  && /isn't one of/.test(scheduleErrors[2] ?? '') && /step_minutes/.test(scheduleErrors[3] ?? ''),
+  `bad configs are rejected (got ${JSON.stringify(scheduleErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });
