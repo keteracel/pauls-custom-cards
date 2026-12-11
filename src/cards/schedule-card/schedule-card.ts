@@ -69,7 +69,7 @@ export class ScheduleCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 2 + (this._config?.rows.length ?? 0) + (this._selected ? 3 : 0);
+    return 2 + (this._config?.rows.length ?? 0);
   }
 
   public setConfig(config: ScheduleCardConfig): void {
@@ -120,6 +120,13 @@ export class ScheduleCard extends LitElement {
   }
 
   protected override updated(): void {
+    // The editor is a modal <dialog>: drawn above the whole page, so the card keeps its
+    // height wherever it is. Open it while a period is selected.
+    const dialog = this.renderRoot.querySelector<HTMLDialogElement>('dialog.popup');
+    if (dialog) {
+      if (this._selected && !dialog.open) dialog.showModal?.();
+      else if (!this._selected && dialog.open) dialog.close();
+    }
     const track = this.renderRoot.querySelector('.track');
     if (track && !this._resize && typeof ResizeObserver !== 'undefined') {
       this._resize = new ResizeObserver(([e]) => { this._trackWidth = e.contentRect.width; });
@@ -254,8 +261,14 @@ export class ScheduleCard extends LitElement {
           <div></div>
           ${this._config.rows.map((row, r) => this._renderRow(row, r, today, nowMins))}
         </div>
-        ${sel ? this._renderEditor(sel.row, sel.period) : nothing}
       </ha-card>
+      <dialog
+        class="popup"
+        style=${styleMap({ '--schedule-color': color })}
+        aria-label="Edit period"
+        @close=${() => { this._selected = undefined; }}
+        @click=${(e: Event) => { if (e.target === e.currentTarget) this._selected = undefined; }}
+      >${sel ? this._renderEditor(sel.row, sel.period) : nothing}</dialog>
     `;
   }
 
@@ -305,6 +318,19 @@ export class ScheduleCard extends LitElement {
     `;
   }
 
+  /** The row's timeline in the popup, so the period can be seen moving among its neighbours. */
+  private _renderPreview(row: ScheduleRowConfig, selected: number) {
+    return html`
+      <div class="track preview" aria-hidden="true">
+        ${[6, 12, 18].map((h) => html`<span class="tick" style=${styleMap({ left: `${(h / 24) * 100}%` })}></span>`)}
+        ${this._periods(row).filter((p) => p.enabled && p.valid).map((p) => html`<span
+          class="block ${p.index === selected ? 'selected' : ''}"
+          style=${styleMap({ left: `${(p.start / DAY) * 100}%`, width: `${((p.end - p.start) / DAY) * 100}%` })}
+        ></span>`)}
+      </div>
+    `;
+  }
+
   private _renderEditor(r: number, i: number) {
     const row = this._config.rows[r];
     const p = this._periods(row)[i];
@@ -316,6 +342,7 @@ export class ScheduleCard extends LitElement {
           <span>${row.name} · ${p.valid ? `${formatTime(p.start)}–${formatTime(p.end)}` : 'times unavailable'}</span>
           <button class="close" aria-label="Close" @click=${() => { this._selected = undefined; }}><ha-icon icon="mdi:close"></ha-icon></button>
         </div>
+        ${this._renderPreview(row, i)}
         ${this._stepper('Start', p.valid ? formatTime(p.start) : '—', () => this._stepTime(r, i, 'start', -step), () => this._stepTime(r, i, 'start', step), !p.valid)}
         ${this._stepper('End', p.valid ? formatTime(p.end) : '—', () => this._stepTime(r, i, 'end', -step), () => this._stepTime(r, i, 'end', step), !p.valid)}
         ${p.cfg.temperature
@@ -391,16 +418,27 @@ export class ScheduleCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
       .add:disabled, .sbtn:disabled { opacity: 0.35; cursor: default; }
-      .editor {
-        margin-top: 12px;
-        padding: 10px 12px 12px;
-        border-radius: 12px;
-        background: color-mix(in srgb, var(--schedule-color) 10%, transparent);
+      dialog.popup {
+        width: min(380px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        padding: 0;
         border: 1px solid color-mix(in srgb, var(--schedule-color) 35%, transparent);
+        border-radius: var(--ha-card-border-radius, 12px);
+        background: var(--card-background-color, var(--ha-card-background, #1c1c1e));
+        color: var(--primary-text-color);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+        overflow: auto;
+      }
+      dialog.popup::backdrop { background: rgba(0, 0, 0, 0.55); }
+      .editor {
+        padding: 12px 14px 14px;
+        background: color-mix(in srgb, var(--schedule-color) 8%, transparent);
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 10px;
       }
+      .track.preview { height: 24px; border-radius: 6px; }
+      .track.preview .block { top: 3px; bottom: 3px; border-radius: 4px; cursor: default; }
       .ehead { display: flex; align-items: center; justify-content: space-between; font-weight: 500; color: var(--primary-text-color); }
       .close { width: 32px; height: 32px; background: none; }
       .stepper { display: grid; grid-template-columns: 1fr 44px 96px 44px; align-items: center; gap: 6px; }
