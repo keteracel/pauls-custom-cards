@@ -1295,5 +1295,89 @@
       document.getElementById(host).appendChild(card);
     }
   </script>
+  <hr class="divider">
+
+  <h1>Paul's Pet Card and Treatment Card</h1>
+  <p class="subtitle">Records in input_text helpers (JSON: who and when, plus the one before). Logged in as Paul (person.paul_loy). Tap a feed to record it; tap a fed one or a treatment for details and Undo (the mock applies input_text.set_value after 150 ms).</p>
+  <section>
+    <div id="pet-grid" style="display: grid; grid-template-columns: 200px 200px 320px; gap: 12px; align-items: start;"></div>
+    <div id="treatment-host" style="width: 420px; margin-top: 12px;"></div>
+    <div id="treatment-narrow" style="width: 300px; margin-top: 12px;"></div>
+    <p class="subtitle" id="care-log">Tap a feed…</p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-pet-card');
+    await customElements.whenDefined('paul-treatment-card');
+    const states = {};
+    const put = (id, state, attributes = {}) => { states[id] = { entity_id: id, state, attributes }; };
+    const at = (daysAgo, h, m) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    const monthsAgo = (n, extraDays) => { const d = new Date(); d.setHours(8, 15, 0, 0); d.setMonth(d.getMonth() - n); d.setDate(d.getDate() - extraDays); return d.toISOString(); };
+    put('person.paul_loy', 'home', { friendly_name: 'Paul Loy', user_id: 'u-paul' });
+    put('person.frances_loy', 'home', { friendly_name: 'Frances Loy', user_id: 'u-frances' });
+    put('input_text.pet_biscuit_am', JSON.stringify({ by: 'Frances Loy', at: at(0, 7, 32), prev: { by: 'Paul Loy', at: at(1, 7, 50) } }), { max: 255 });
+    put('input_text.pet_biscuit_pm', JSON.stringify({ by: 'Paul Loy', at: at(1, 18, 5) }), { max: 255 });
+    put('input_text.pet_pepper_am', '', { max: 255 });
+    put('input_text.pet_pepper_pm', '', { max: 255 });
+    put('input_text.pet_biscuit_flea', JSON.stringify({ by: 'Paul Loy', at: at(20, 9, 0) }), { max: 255 });
+    put('input_text.pet_biscuit_worming', JSON.stringify({ by: 'Frances Loy', at: monthsAgo(6, -2) }), { max: 255 });
+    put('input_text.pet_pepper_flea', JSON.stringify({ by: 'Frances Loy', at: monthsAgo(1, 4) }), { max: 255 });
+    put('input_text.pet_pepper_worming', '', { max: 255 });
+    const cards = [];
+    window.careStates = states;
+    window.careCalls = [];
+    const hass = () => ({
+      states: { ...states },
+      user: { id: 'u-paul', name: 'paul' },
+      locale: { language: 'en-GB' },
+      callService: (domain, service, data) => {
+        const call = `${domain}.${service} ${data.entity_id} ${data.value}`;
+        window.careCalls.push(call);
+        document.getElementById('care-log').textContent = `Called ${call}`;
+        setTimeout(() => {
+          states[data.entity_id] = { ...states[data.entity_id], state: data.value };
+          const h = hass();
+          cards.forEach((c) => { c.hass = h; });
+        }, 150);
+        return Promise.resolve();
+      },
+    });
+    const pets = [
+      { name: 'Biscuit', icon: 'mdi:cat', id: 'biscuit', late: ['09:00', '23:59'] },
+      { name: 'Pepper', icon: 'mdi:dog', id: 'pepper', late: ['00:00', '23:59'] },
+    ];
+    for (const p of pets) {
+      const card = document.createElement('paul-pet-card');
+      card.setConfig({ type: 'custom:paul-pet-card', name: p.name, icon: p.icon, feeds: [
+        { name: 'AM', entity: `input_text.pet_${p.id}_am`, late_after: p.late[0] },
+        { name: 'PM', entity: `input_text.pet_${p.id}_pm`, late_after: p.late[1] },
+      ] });
+      card.hass = hass();
+      cards.push(card);
+      document.getElementById('pet-grid').appendChild(card);
+    }
+    const missing = document.createElement('paul-pet-card');
+    missing.setConfig({ type: 'custom:paul-pet-card', name: 'Not set up', feeds: [{ name: 'AM', entity: 'input_text.pet_none_am' }, { name: 'Lunch', entity: 'input_text.pet_none_lunch' }, { name: 'PM', entity: 'input_text.pet_none_pm' }] });
+    missing.hass = hass();
+    cards.push(missing);
+    document.getElementById('pet-grid').appendChild(missing);
+    const treatments = {
+      type: 'custom:paul-treatment-card',
+      title: 'Flea & worming',
+      treatments: [
+        { name: 'Biscuit · Flea', entity: 'input_text.pet_biscuit_flea', every_months: 1, icon: 'mdi:bug' },
+        { name: 'Biscuit · Worming', entity: 'input_text.pet_biscuit_worming', every_months: 6, icon: 'mdi:pill' },
+        { name: 'Pepper · Flea', entity: 'input_text.pet_pepper_flea', every_months: 1, icon: 'mdi:bug' },
+        { name: 'Pepper · Worming', entity: 'input_text.pet_pepper_worming', every_months: 6, icon: 'mdi:pill' },
+      ],
+    };
+    for (const [host, cfg] of [['treatment-host', treatments], ['treatment-narrow', { ...treatments, title: undefined }]]) {
+      const card = document.createElement('paul-treatment-card');
+      card.setConfig(cfg);
+      card.hass = hass();
+      cards.push(card);
+      document.getElementById(host).appendChild(card);
+    }
+  </script>
 </body>
 </html>
