@@ -773,6 +773,107 @@ assert(/rows must be a list/.test(scheduleErrors[0] ?? '') && /must be an input_
   && /isn't one of/.test(scheduleErrors[2] ?? '') && /step_minutes/.test(scheduleErrors[3] ?? ''),
   `bad configs are rejected (got ${JSON.stringify(scheduleErrors)})`);
 
+// --- Pet card and treatment card ---
+console.log('\nPet and treatment card render checks:');
+await page.waitForFunction(() => document.querySelector('#treatment-host paul-treatment-card')?.shadowRoot?.querySelector('.row'));
+await page.evaluate(() => document.querySelector('#pet-grid').scrollIntoView());
+const feeds = () => page.evaluate(() => [...document.querySelectorAll('#pet-grid paul-pet-card')].map((c) =>
+  [...c.shadowRoot.querySelectorAll('.feed')].map((f) => ({ cls: f.className.replace('feed ', ''), text: f.textContent.replace(/\s+/g, ' ').trim() }))));
+const f0 = await feeds();
+const hm = await page.evaluate(() => { const d = new Date(); d.setHours(7, 32); return `${String(d.getHours()).padStart(2, '0')}:32`; });
+assert(f0[0][0].cls === 'done' && f0[0][0].text === `AM Frances ${hm}`, `fed today shows the first name and time (got ${JSON.stringify(f0[0][0])})`);
+assert(f0[0][1].cls === 'waiting' && f0[0][1].text === 'PM Not fed by 23:59', `fed yesterday counts as not fed today (got ${JSON.stringify(f0[0][1])})`);
+assert(f0[1][0].cls === 'late' && f0[1][0].text === 'AM Not fed due 00:00', `not fed after late_after is late (got ${JSON.stringify(f0[1][0])})`);
+assert(f0[2].length === 3 && f0[2].every((f) => f.cls === 'unavailable'), `missing helpers are disabled (got ${JSON.stringify(f0[2])})`);
+await page.locator('#pet-grid').screenshot({ path: join(OUT, 'pet-cards.png') });
+
+const feedTap = await page.evaluate(async () => {
+  window.careCalls.length = 0;
+  const card = document.querySelectorAll('#pet-grid paul-pet-card')[1];
+  card.shadowRoot.querySelector('.feed.late').click();
+  await card.updateComplete;
+  const shown = card.shadowRoot.querySelector('.feed').className;
+  await new Promise((r) => setTimeout(r, 400));
+  const v = JSON.parse(window.careStates['input_text.pet_pepper_am'].state);
+  return { calls: window.careCalls.length, shown, by: v.by, today: new Date(v.at).toDateString() === new Date().toDateString(), prev: 'prev' in v,
+    text: card.shadowRoot.querySelector('.feed').textContent.replace(/\s+/g, ' ').trim(), dialog: card.shadowRoot.querySelector('dialog.popup').open };
+});
+assert(feedTap.calls === 1 && feedTap.shown === 'feed done' && feedTap.by === 'Paul Loy' && feedTap.today && !feedTap.prev && !feedTap.dialog
+  && feedTap.text.startsWith('AM Paul '), `one tap records the logged-in person (via person.user_id) at once (got ${JSON.stringify(feedTap)})`);
+
+const feedUndo = await page.evaluate(async () => {
+  window.careCalls.length = 0;
+  const sr = document.querySelector('#pet-grid paul-pet-card').shadowRoot;
+  sr.querySelector('.feed.done').click();
+  await new Promise((r) => setTimeout(r, 50));
+  const dialog = sr.querySelector('dialog.popup');
+  const opened = { open: dialog.open, modal: dialog.matches(':modal'), head: sr.querySelector('.phead span').textContent.trim(),
+    facts: [...sr.querySelectorAll('.facts > *')].map((e) => e.textContent.trim()).join(' '), calls: window.careCalls.length };
+  sr.querySelector('.action.undo').click();
+  await new Promise((r) => setTimeout(r, 400));
+  const v = JSON.parse(window.careStates['input_text.pet_biscuit_am'].state);
+  return { opened, after: dialog.open, by: v.by, prev: 'prev' in v, cls: sr.querySelector('.feed').className };
+});
+assert(feedUndo.opened.open && feedUndo.opened.modal && feedUndo.opened.head === 'Biscuit · AM' && feedUndo.opened.calls === 0
+  && /^Fed by Frances Loy At Today \d\d:32$/.test(feedUndo.opened.facts), `tapping a fed feed shows who and when, without recording (got ${JSON.stringify(feedUndo.opened)})`);
+await page.evaluate(() => document.querySelector('#pet-grid paul-pet-card').shadowRoot.querySelector('.feed.done')?.click());
+assert(!feedUndo.after && feedUndo.by === 'Paul Loy' && !feedUndo.prev && feedUndo.cls !== 'feed done',
+  `Undo puts back the record before (yesterday's) and closes the pop-up (got ${JSON.stringify(feedUndo)})`);
+
+await page.evaluate(() => document.querySelector('#treatment-host').scrollIntoView());
+const rows = await page.evaluate(() => [...document.querySelector('#treatment-host paul-treatment-card').shadowRoot.querySelectorAll('.row')]
+  .map((r) => ({ cls: r.className.replace('row ', ''), name: r.querySelector('.name').textContent, last: r.querySelector('.last').textContent, chip: r.querySelector('.chip').textContent })));
+assert(rows[0].cls === 'ok' && /^Paul · \d+ \w{3}/.test(rows[0].last) && /^Due in \d+ days$/.test(rows[0].chip), `a month after 20 days ago is ok (got ${JSON.stringify(rows[0])})`);
+assert(rows[1].cls === 'soon' && rows[1].chip === 'Due in 2 days', `6 months after 2 days short of 6 months ago is due soon (got ${JSON.stringify(rows[1])})`);
+assert(rows[2].cls === 'due' && rows[2].chip === '4 days overdue', `overdue counts the days (got ${JSON.stringify(rows[2])})`);
+assert(rows[3].cls === 'due' && rows[3].chip === 'Not recorded' && rows[3].last === 'Every 6 months', `never given is due (got ${JSON.stringify(rows[3])})`);
+await page.locator('#treatment-host').screenshot({ path: join(OUT, 'treatment-card.png') });
+
+const given = await page.evaluate(async () => {
+  window.careCalls.length = 0;
+  const sr = document.querySelector('#treatment-host paul-treatment-card').shadowRoot;
+  sr.querySelectorAll('.row')[2].click();
+  await new Promise((r) => setTimeout(r, 50));
+  const facts = [...sr.querySelectorAll('.facts > *')].map((e) => e.textContent.trim()).join(' ');
+  const actions = [...sr.querySelectorAll('.action')].map((a) => a.textContent.trim());
+  const calls = window.careCalls.length;
+  return { facts, actions, calls };
+});
+await page.screenshot({ path: join(OUT, 'treatment-card-popup.png') });
+const given2 = await page.evaluate(async () => {
+  const sr = document.querySelector('#treatment-host paul-treatment-card').shadowRoot;
+  sr.querySelector('.action.primary').click();
+  await new Promise((r) => setTimeout(r, 400));
+  const v = JSON.parse(window.careStates['input_text.pet_pepper_flea'].state);
+  const row = sr.querySelectorAll('.row')[2];
+  return { by: v.by, prevBy: v.prev?.by, chip: row.querySelector('.chip').textContent, open: sr.querySelector('dialog.popup').open };
+});
+assert(/^Last given .*, Frances Loy How often Every month Next due \d+ \w{3} \(4 days overdue\)$/.test(given.facts) && given.calls === 0
+  && JSON.stringify(given.actions) === '["Given now","Undo last"]', `a row's pop-up shows last given, how often and next due (got ${JSON.stringify(given)})`);
+assert(given2.by === 'Paul Loy' && given2.prevBy === 'Frances Loy' && /^Due in (2[89]|3[01]) days$/.test(given2.chip) && !given2.open,
+  `Given now records it, keeps the one before, and moves the due date on a month (got ${JSON.stringify(given2)})`);
+const undoLast = await page.evaluate(async () => {
+  const sr = document.querySelector('#treatment-host paul-treatment-card').shadowRoot;
+  sr.querySelectorAll('.row')[2].click();
+  await new Promise((r) => setTimeout(r, 50));
+  sr.querySelector('.action.undo').click();
+  await new Promise((r) => setTimeout(r, 400));
+  return sr.querySelectorAll('.row')[2].querySelector('.chip').textContent;
+});
+assert(undoLast === '4 days overdue', `Undo last brings back the previous record (got ${undoLast})`);
+await page.evaluate(() => document.querySelector('#treatment-narrow').scrollIntoView());
+await page.locator('#treatment-narrow').screenshot({ path: join(OUT, 'treatment-card-narrow.png') });
+
+const careErrors = await page.evaluate(() => [
+  ['paul-pet-card', { type: 'x', feeds: [{ name: 'AM', entity: 'input_text.a' }] }],
+  ['paul-pet-card', { type: 'x', name: 'A', feeds: [{ name: 'AM', entity: 'sensor.a' }] }],
+  ['paul-pet-card', { type: 'x', name: 'A', feeds: [{ name: 'AM', entity: 'input_text.a', late_after: '25:00' }] }],
+  ['paul-treatment-card', { type: 'x', treatments: [{ name: 'Flea', entity: 'input_text.a' }] }],
+  ['paul-treatment-card', { type: 'x', treatments: [{ name: 'Flea', entity: 'input_text.a', every_months: 1, every_days: 30 }] }],
+].map(([tag, c]) => { try { document.createElement(tag).setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/name is required/.test(careErrors[0] ?? '') && /input_text entity/.test(careErrors[1] ?? '') && /late_after/.test(careErrors[2] ?? '')
+  && /every_months or every_days/.test(careErrors[3] ?? '') && /not both/.test(careErrors[4] ?? ''), `bad configs are rejected (got ${JSON.stringify(careErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });

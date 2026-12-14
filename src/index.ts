@@ -7,6 +7,8 @@ import './cards/redirect-card/redirect-card.js';
 import './cards/camera-rotator-card/camera-rotator-card.js';
 import './cards/toggle-card/toggle-card.js';
 import './cards/schedule-card/schedule-card.js';
+import './cards/pet-card/pet-card.js';
+import './cards/treatment-card/treatment-card.js';
 
 declare global {
   interface Window {
@@ -107,6 +109,26 @@ if (!window.customCards.some(c => c.type === 'paul-schedule-card')) {
     type: 'paul-schedule-card',
     name: "Paul's Schedule Card",
     description: 'A day timeline per row (e.g. weekdays, weekend) of periods kept in helpers. Tap a period to change its times and temperature.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-pet-card')) {
+  window.customCards.push({
+    type: 'paul-pet-card',
+    name: "Paul's Pet Card",
+    description: 'A pet\'s feeds (e.g. AM and PM) as buttons: tap when fed to record who and when. Resets each day; amber when late.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-treatment-card')) {
+  window.customCards.push({
+    type: 'paul-treatment-card',
+    name: "Paul's Treatment Card",
+    description: 'Repeating jobs such as flea and worming treatments: who did each last, when, and when it\'s next due.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });

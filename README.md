@@ -36,6 +36,14 @@ An on/off switch where both states have their own label, colour and icon, for se
 
 A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons in a pop-up, or delete it; **+** adds a period. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
 
+### Paul's Pet Card (`paul-pet-card`)
+
+A pet's feeds, such as **AM** and **PM**, as big buttons. Tap one when you've fed the pet and it turns green with your name and the time; it's clear again the next day, and turns amber if it isn't done by a time you set. Tap a fed one to see who fed it, with **Undo** for a mistaken tap.
+
+### Paul's Treatment Card (`paul-treatment-card`)
+
+Jobs that come round every so often, such as flea treatments (monthly) and worming tablets (every 6 months): who did each last, when, and how long until it's due again, amber when it's close and red when it's due. Tap a row to record it (**Given now**) or undo the last one.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -57,6 +65,8 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Camera rotator | 12 (minimum 6) | fits the picture (16:9 by default) |
 | Toggle | 6 (minimum 4) | 1 row |
 | Schedule | 12 (minimum 6) | fits the rows (the editor is a pop-up) |
+| Pet | 6 (minimum 4) | fits the buttons |
+| Treatment | 12 (minimum 6) | fits the rows |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -349,3 +359,47 @@ The card only stores the timetable. Something else acts on it, such as a templat
 | `color` | colour | the theme's heating colour | Colour of the blocks and editor |
 
 Configure it in YAML; there's no visual editor.
+
+### Pet Card and Treatment Card
+
+```yaml
+type: custom:paul-pet-card
+name: Biscuit
+icon: mdi:cat
+feeds:
+  - { name: AM, entity: input_text.pet_biscuit_am, late_after: "09:00" }
+  - { name: PM, entity: input_text.pet_biscuit_pm, late_after: "19:00" }
+```
+
+```yaml
+type: custom:paul-treatment-card
+title: Flea & worming
+treatments:
+  - { name: Biscuit · Flea, entity: input_text.pet_biscuit_flea, every_months: 1, icon: mdi:bug }
+  - { name: Biscuit · Worming, entity: input_text.pet_biscuit_worming, every_months: 6, icon: mdi:pill }
+```
+
+Each feed and treatment is a **Text** helper you create (Settings → Devices & services → Helpers), with a maximum length of 255. The cards write who did it and when into it as a little JSON record, so anyone can use them, not only admins, and the helper's history is a log of every feed. Don't type into the helper yourself.
+
+- **Who** is the person linked to the logged-in user (Settings → People), or the user's own name. A shared login, such as a wall display's, records its own name.
+- A feed counts as done if it was recorded today; at midnight it's clear again. Not done by `late_after` turns it amber.
+- A treatment is due `every_months` (31 Jan + 1 month is the end of February) or `every_days` after the day it was last given. It turns amber `due_soon_days` before, and red on the day and after. Never recorded counts as due.
+- Undo puts back the record before (one level), so a mistaken **Given now** doesn't lose the last real date.
+
+#### Pet Card options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `name` | text | — | Required. The pet's name |
+| `icon` | icon | `mdi:paw` | Shown beside the name |
+| `feeds` | list | — | Required. Each: `name` (button label), `entity` (input_text), optional `late_after` ("HH:MM") |
+
+#### Treatment Card options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `treatments` | list | — | Required. Each: `name`, `entity` (input_text), `every_months` or `every_days`, optional `icon` (default `mdi:medication`) |
+| `title` | text | none | Heading inside the card |
+| `due_soon_days` | number | `3` | Days before it's due to show it amber |
+
+Configure them in YAML; there's no visual editor.
