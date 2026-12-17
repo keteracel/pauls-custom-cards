@@ -30,6 +30,7 @@ No visual editor; `getStubConfig` uses `sensor.wind_speed`, `sensor.wind_gust`, 
 - Speed chart (170px; shown with a speed or gust entity): horizontal grid lines and y labels at the scale's steps; the gust area (closed to 0) and the speed line through bucket midpoints, broken where a bucket has no data. A dashed line at the average gust (time-weighted over the span; without a gust entity, the mean of the speed buckets) labelled "average X.X" at its left end. Pins (a 26px teardrop with the value, point on the data): orange `#ff7043` on the strongest bucket, gust colour on the latest bucket (left out if it's the strongest).
 - Direction chart (150px): grid lines and labels N (0°), E, S, W, N (360°) bottom to top; a 2.6px dot per bucket with a direction that isn't calm.
 - Times along the bottom of both as "HH:00". Values shown with one decimal.
+- Filling: when the config's `grid_options.rows` is a number, the host gets a `fill` attribute (`height: 100%`, and its `ha-card`), a `ResizeObserver` on the host measures its height, and the charts share it: the height less 18 (padding), 26 (title, if any), 18 per legend and 10 between the charts; with both charts, 56% (at least 100px) to speed and the rest (at least 80px) to direction. Otherwise the charts are 170 and 150px.
 - `getGridOptions`: 12 columns (min 6), rows `auto`.
 
 ## Interaction

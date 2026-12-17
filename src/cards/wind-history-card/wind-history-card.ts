@@ -48,6 +48,10 @@ export class WindHistoryCard extends LitElement {
   @state()
   private _width = 0;
 
+  /** The card's height when it fills a fixed-height grid cell. */
+  @state()
+  private _height = 0;
+
   private _timer?: number;
   private _resize?: ResizeObserver;
   private _loading = false;
@@ -103,11 +107,35 @@ export class WindHistoryCard extends LitElement {
 
   protected override updated(): void {
     if (this.hass && this._config && !this._loaded && !this._loading) this._load();
+    this.toggleAttribute('fill', this._fill);
     const body = this.renderRoot.querySelector('.charts');
     if (body && !this._resize && typeof ResizeObserver !== 'undefined') {
-      this._resize = new ResizeObserver(([e]) => { this._width = Math.round(e.contentRect.width); });
+      this._resize = new ResizeObserver((entries) => {
+        for (const e of entries) {
+          if (e.target === this) this._height = Math.round(e.contentRect.height);
+          else this._width = Math.round(e.contentRect.width);
+        }
+      });
       this._resize.observe(body);
+      this._resize.observe(this);
     }
+  }
+
+  /** Whether the dashboard gave the card a fixed number of rows to fill. */
+  private get _fill(): boolean {
+    return typeof this._config?.grid_options?.rows === 'number';
+  }
+
+  /** [speed chart, direction chart] heights in px: fixed, or shared out to fill the cell. */
+  private _heights(): [number, number] {
+    const both = this._hasSpeedChart() && !!this._config.direction_entity;
+    if (!this._fill || !this._height) return [SPEED_H, DIR_H];
+    // ha-card padding (18), a title (26), a legend per chart (18) and the gap between them (10).
+    const charts = (this._hasSpeedChart() ? 1 : 0) + (this._config.direction_entity ? 1 : 0);
+    const room = this._height - 18 - (this._config.title ? 26 : 0) - charts * 18 - (both ? 10 : 0) - 2;
+    if (!both) return [Math.max(100, room), Math.max(80, room)];
+    const speed = Math.max(100, Math.round(room * 0.56));
+    return [speed, Math.max(80, room - speed)];
   }
 
   private _hasSpeedChart(): boolean {
@@ -231,7 +259,7 @@ export class WindHistoryCard extends LitElement {
 
   private _renderSpeed() {
     const w = this._width || 360;
-    const h = SPEED_H;
+    const h = this._heights()[0];
     const b = this._buckets;
     const r = this._range!;
     const plotH = h - PAD.t - PAD.b;
@@ -314,7 +342,7 @@ export class WindHistoryCard extends LitElement {
 
   private _renderDirection() {
     const w = this._width || 360;
-    const h = DIR_H;
+    const h = this._heights()[1];
     const b = this._buckets;
     const plotH = h - 12 - PAD.b;
     const y = (deg: number) => 12 + plotH - (deg / 360) * plotH;
@@ -346,6 +374,9 @@ export class WindHistoryCard extends LitElement {
   static get styles(): CSSResultGroup {
     return css`
       :host { display: block; }
+      /* Filling a fixed-height grid cell: the charts share out its height. */
+      :host([fill]) { height: 100%; }
+      :host([fill]) ha-card { height: 100%; }
       ha-card { padding: 10px 8px 8px; box-sizing: border-box; overflow: hidden; }
       .title { font-size: 1rem; font-weight: 500; color: var(--primary-text-color); margin: 0 0 6px 8px; }
       .charts { display: flex; flex-direction: column; gap: 10px; min-height: 60px; }

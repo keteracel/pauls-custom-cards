@@ -881,6 +881,18 @@ await page.locator('#windh-host').screenshot({ path: join(OUT, 'wind-history-car
 await page.evaluate(() => document.querySelector('#windh-narrow').scrollIntoView());
 await page.waitForTimeout(200);
 await page.locator('#windh-narrow').screenshot({ path: join(OUT, 'wind-history-card-narrow.png') });
+const fill = await page.evaluate(() => {
+  const card = document.querySelector('#windh-fill paul-wind-history-card');
+  const sr = card.shadowRoot;
+  return { fillAttr: card.hasAttribute('fill'), card: Math.round(sr.querySelector('ha-card').getBoundingClientRect().height),
+    speed: Number(sr.querySelector('.chart.speed svg').getAttribute('height')), dir: Number(sr.querySelector('.chart.direction svg').getAttribute('height')),
+    fixed: Number(document.querySelector('#windh-host paul-wind-history-card').shadowRoot.querySelector('.chart.speed svg').getAttribute('height')) };
+});
+assert(fill.fillAttr && fill.card === 560 && fill.speed > 170 && fill.dir > 150 && fill.speed + fill.dir + 18 + 36 + 10 <= 560 && fill.speed + fill.dir + 18 + 36 + 10 >= 550 && fill.fixed === 170,
+  `with grid rows the charts fill the cell; without, they keep their size (got ${JSON.stringify(fill)})`);
+await page.evaluate(() => document.querySelector('#windh-fill').scrollIntoView());
+await page.waitForTimeout(200);
+await page.locator('#windh-fill').screenshot({ path: join(OUT, 'wind-history-card-fill.png') });
 const whErr = await page.evaluate(() => document.querySelector('#windh-error paul-wind-history-card').shadowRoot.querySelector('.msg')?.textContent.trim());
 assert(/Couldn't load the wind history: history unavailable/.test(whErr ?? ''), `a failed history load says so (got ${JSON.stringify(whErr)})`);
 const whErrors = await page.evaluate(() => [

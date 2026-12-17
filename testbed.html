@@ -1364,6 +1364,7 @@
     <div id="windh-host" style="width: 560px;"></div>
     <div id="windh-narrow" style="width: 340px; margin-top: 12px;"></div>
     <div id="windh-error" style="width: 340px; margin-top: 12px;"></div>
+    <div id="windh-fill" style="width: 560px; height: 560px; margin-top: 12px;"></div>
   </section>
 
   <script type="module">
@@ -1398,6 +1399,7 @@
       ['windh-host', config, hass],
       ['windh-narrow', config, hass],
       ['windh-error', { ...config, direction_entity: undefined }, { ...hass, callWS: async () => { throw new Error('history unavailable'); } }],
+      ['windh-fill', { ...config, grid_options: { columns: 12, rows: 9 } }, hass],
     ]) {
       const card = document.createElement('paul-wind-history-card');
       card.setConfig(cfg);
