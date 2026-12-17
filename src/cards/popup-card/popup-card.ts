@@ -254,8 +254,19 @@ export class PopupCard extends LitElement {
       dialog.popup[open] { display: flex; flex-direction: column; }
       dialog.popup::backdrop { background: rgba(0, 0, 0, 0.6); }
       dialog.popup:focus { outline: none; }
+      /* Full screen on a phone, kept clear of the status bar, notch and home indicator
+         (the HA app draws under them, as Safari does with viewport-fit=cover). */
       @media (max-width: 600px) {
-        dialog.popup { width: 100vw; height: 100dvh; max-height: none; border: none; border-radius: 0; }
+        dialog.popup {
+          width: 100vw;
+          height: 100dvh;
+          max-height: none;
+          border: none;
+          border-radius: 0;
+          padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+            env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+          box-sizing: border-box;
+        }
       }
       .head {
         display: flex;
