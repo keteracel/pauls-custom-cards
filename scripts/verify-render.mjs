@@ -918,9 +918,14 @@ await page.waitForTimeout(300);
 const popupPhone = await page.evaluate(() => {
   const sr = document.querySelector('#popup-host paul-popup-card').shadowRoot;
   const r = sr.querySelector('dialog.popup').getBoundingClientRect();
-  return { w: Math.round(r.width), h: Math.round(r.height), columns: getComputedStyle(sr.querySelector('.body')).gridTemplateColumns.split(' ').length };
+  const close = sr.querySelector('button.close').getBoundingClientRect();
+  return { w: Math.round(r.width), h: Math.round(r.height), columns: getComputedStyle(sr.querySelector('.body')).gridTemplateColumns.split(' ').length,
+    closeVisible: close.top >= 0 && close.right <= innerWidth && close.width > 0,
+    // Headless Chromium has no notch (the insets are 0), so check the rule is there.
+    safeArea: sr.adoptedStyleSheets.some((ss) => [...ss.cssRules].some((r) => r.cssText.includes('safe-area-inset-top'))) };
 });
 assert(popupPhone.w === 390 && popupPhone.h === 844 && popupPhone.columns === 1, `on a phone it fills the screen in one column (got ${JSON.stringify(popupPhone)})`);
+assert(popupPhone.closeVisible && popupPhone.safeArea, `on a phone the ✕ is on screen and the pop-up is padded by the safe area (got ${JSON.stringify(popupPhone)})`);
 await page.screenshot({ path: join(OUT, 'popup-card-phone.png') });
 await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('button.close').click());
 await page.waitForTimeout(100);
