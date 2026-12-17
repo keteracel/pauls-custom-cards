@@ -44,6 +44,10 @@ A pet's feeds, such as **AM** and **PM**, as big buttons. Tap one when you've fe
 
 Jobs that come round every so often, such as flea treatments (monthly) and worming tablets (every 6 months): who did each last, when, and how long until it's due again, amber when it's close and red when it's due. Tap a row to record it (**Given now**) or undo the last one.
 
+### Paul's Pop-up Card (`paul-popup-card`)
+
+A row (say **Details**) that opens a pop-up holding any other cards: all the readings and graphs behind a simple card, without leaving the page. The pop-up lays its cards out like a sections dashboard, side by side on a wide screen and filling the screen on a phone. Close it with ✕, Escape or a tap outside.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -67,6 +71,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Schedule | 12 (minimum 6) | fits the rows (the editor is a pop-up) |
 | Pet | 6 (minimum 4) | fits the buttons |
 | Treatment | 12 (minimum 6) | fits the rows |
+| Pop-up | 12 (minimum 3) | 1 row (the cards are in a pop-up) |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -403,3 +408,34 @@ Each feed and treatment is a **Text** helper you create (Settings → Devices & 
 | `due_soon_days` | number | `3` | Days before it's due to show it amber |
 
 Configure them in YAML; there's no visual editor.
+
+### Pop-up Card
+
+```yaml
+type: custom:paul-popup-card
+name: Details
+icon: mdi:chart-line
+title: Floor heating
+sections:
+  - cards:
+      - { type: tile, entity: sensor.floor_temperature, grid_options: { columns: 6 } }
+      - { type: tile, entity: sensor.heater_power, grid_options: { columns: 6 } }
+  - cards:
+      - type: history-graph
+        hours_to_show: 48
+        entities: [sensor.room_temperature, sensor.floor_temperature]
+```
+
+The pop-up's contents are ordinary cards, made only when it's first opened. Each section is a 12-column grid like a dashboard section: a card's `grid_options` set its width (`columns`) and height (`rows`, 56px each plus an 8px gap), and without them it takes its usual size. Sections sit side by side while each can be at least 320px wide (up to `max_columns`), so a phone shows one column. On a screen under 600px wide the pop-up fills it.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `name` | text | — | Required. The row's label |
+| `icon` | icon | `mdi:information-outline` | Shown beside the name |
+| `color` | CSS colour | `--primary-color` | The icon's colour |
+| `title` | text | `name` | The pop-up's heading |
+| `sections` | list | — | Each `{ cards: [...] }`, laid out like a dashboard section |
+| `cards` | list | — | Instead of `sections`, for a single section |
+| `max_columns` | number | `3` | Most sections side by side |
+
+Configure it in YAML; there's no visual editor.
