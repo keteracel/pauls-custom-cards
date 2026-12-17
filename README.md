@@ -12,6 +12,10 @@ A full-bleed background colour card that reflects the current state of a sensor.
 
 A compass card showing wind **direction** (a rotating needle) and **speed** (in the centre), with optional secondary readouts for gust/maximum speed, average speed, and average direction (drawn as a second, dimmed needle). Direction can be driven by a degrees sensor or a cardinal string (`N`, `NNE`, …).
 
+### Paul's Wind History Card (`paul-wind-history-card`)
+
+Wind over the last day, like a weather station's app: wind speed as a line over the gusts as a filled area, with the strongest gust pinned, the latest gust pinned and the average gust as a dashed line; and wind direction as dots on an N–E–S–W–N axis. Hover or tap for the values at that time. It reads Home Assistant's history itself, so it needs no other card.
+
 ### Paul's Link Card (`paul-link-card`)
 
 A one-row card with an icon and a title that takes you somewhere when tapped — another dashboard, another view, or any other Home Assistant action.
@@ -62,6 +66,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 |---|---|---|
 | Gauge | 6 (minimum 4) | 3 rows |
 | Wind | 12 (minimum 6) | fits the compass |
+| Wind history | 12 (minimum 6) | fits the charts (about 4 rows with direction, 3 without) |
 | Flow | full width (minimum 6) | fits the diagram |
 | Link | 6 (minimum 3) | 1 row |
 | Pager | full width | takes no space; the arrows sit on the screen edges |
@@ -193,6 +198,34 @@ The card has a visual editor — no YAML editing needed for normal use.
 | `show_cardinal` | boolean | `true` | Show N/E/S/W labels on the compass |
 | `direction_from` | boolean | `true` | `true` = needle points where the wind comes **from** (meteorological); `false` = points downwind |
 
+
+### Wind History Card
+
+```yaml
+type: custom:paul-wind-history-card
+speed_entity: sensor.wind_speed
+gust_entity: sensor.wind_gust
+direction_entity: sensor.wind_direction   # degrees (0–360)
+```
+
+- The history is put into 5-minute buckets (for 24 hours; about 288 across any span): the speed is the bucket's time-weighted average, the gust its strongest, and the direction the circular average of the readings in force. A sensor that records only changes is handled, since each value counts until the next.
+- Speed chart: gusts as a filled area, speed as a line, a dashed line at the average gust, and pins on the strongest gust and the latest. Without a gust sensor, the pins and average follow the speed.
+- Direction chart: a dot per bucket on an N–E–S–W–N axis. Calm buckets (speed 0 throughout) are left out.
+- It fetches the history when it appears and every 5 minutes. If the history can't be loaded, it says so.
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `speed_entity` | entity | — | Wind speed sensor (a line) |
+| `gust_entity` | entity | — | Gust sensor (a filled area, with its strongest, latest and average marked) |
+| `direction_entity` | entity | — | Wind direction in degrees (dots); adds the second chart |
+| `hours` | number | `24` | Hours of history, 1–168 |
+| `title` | text | none | Heading inside the card |
+| `speed_color` | colour | amber | Speed line and direction dots |
+| `gust_color` | colour | light blue | Gust area and the latest pin |
+
+Give at least one of the three entities. Configure it in YAML; there's no visual editor.
 ### Link Card
 
 ```yaml

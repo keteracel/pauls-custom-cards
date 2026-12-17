@@ -10,6 +10,7 @@ import './cards/schedule-card/schedule-card.js';
 import './cards/pet-card/pet-card.js';
 import './cards/treatment-card/treatment-card.js';
 import './cards/popup-card/popup-card.js';
+import './cards/wind-history-card/wind-history-card.js';
 
 declare global {
   interface Window {
@@ -140,6 +141,16 @@ if (!window.customCards.some(c => c.type === 'paul-popup-card')) {
     type: 'paul-popup-card',
     name: "Paul's Pop-up Card",
     description: 'A row that opens a pop-up of any cards, laid out like a sections dashboard, e.g. all the details and graphs behind a simple card.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-wind-history-card')) {
+  window.customCards.push({
+    type: 'paul-wind-history-card',
+    name: "Paul's Wind History Card",
+    description: 'Wind speed and gusts, and wind direction, over the last day, from Home Assistant history.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });

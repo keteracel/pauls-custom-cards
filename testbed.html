@@ -1358,6 +1358,55 @@
   </script>
   <hr class="divider">
 
+  <h1>Paul's Wind History Card</h1>
+  <p class="subtitle">Wind speed (line) and gusts (area) with the strongest, average and latest gust, and direction as dots on an N–E–S–W–N axis, from a mocked <code>history/history_during_period</code> (a day of samples about every minute; calm in the small hours). Hover or tap for a readout.</p>
+  <section>
+    <div id="windh-host" style="width: 560px;"></div>
+    <div id="windh-narrow" style="width: 340px; margin-top: 12px;"></div>
+    <div id="windh-error" style="width: 340px; margin-top: 12px;"></div>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-wind-history-card');
+    // A deterministic day of wind: gusty in the day, calm 01:00–03:00 (local), veering SW → W.
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const end = Date.now();
+    const start = end - 24 * 3600e3;
+    const rows = { 'sensor.wind_speed': [], 'sensor.wind_gust': [], 'sensor.wind_direction': [] };
+    for (let t = start; t <= end; t += 60e3 + rnd() * 30e3) {
+      const h = new Date(t).getHours();
+      const calm = h >= 1 && h < 3;
+      const base = calm ? 0 : 0.6 + 0.8 * Math.sin(((t - start) / 864e5) * Math.PI) + rnd() * 0.8;
+      const speed = calm ? 0 : +base.toFixed(2);
+      const gust = calm ? 0 : +(base + 0.8 + rnd() * 2.2).toFixed(2);
+      const dir = Math.round((225 + ((t - start) / 864e5) * 45 + (rnd() - 0.5) * 120 + 360) % 360);
+      for (const [id, v] of [['sensor.wind_speed', speed], ['sensor.wind_gust', gust], ['sensor.wind_direction', dir]]) rows[id].push({ s: String(v), lu: t / 1000 });
+    }
+    // The day's strongest gust, at a known time, for the checks.
+    rows['sensor.wind_gust'].push({ s: '5.7', lu: (start + 12.6 * 3600e3) / 1000 });
+    rows['sensor.wind_gust'].sort((a, b) => a.lu - b.lu);
+    window.windHistoryRows = rows;
+    window.windHistoryCalls = [];
+    const st = (id, s, unit) => ({ entity_id: id, state: s, attributes: unit ? { unit_of_measurement: unit } : {} });
+    const hass = {
+      states: { 'sensor.wind_speed': st('sensor.wind_speed', '1.2', 'm/s'), 'sensor.wind_gust': st('sensor.wind_gust', '2.4', 'm/s'), 'sensor.wind_direction': st('sensor.wind_direction', '250', '°') },
+      callWS: async (msg) => { window.windHistoryCalls.push(msg); return Object.fromEntries(msg.entity_ids.map((id) => [id, rows[id] ?? []])); },
+    };
+    const config = { type: 'custom:paul-wind-history-card', speed_entity: 'sensor.wind_speed', gust_entity: 'sensor.wind_gust', direction_entity: 'sensor.wind_direction' };
+    for (const [host, cfg, h] of [
+      ['windh-host', config, hass],
+      ['windh-narrow', config, hass],
+      ['windh-error', { ...config, direction_entity: undefined }, { ...hass, callWS: async () => { throw new Error('history unavailable'); } }],
+    ]) {
+      const card = document.createElement('paul-wind-history-card');
+      card.setConfig(cfg);
+      card.hass = h;
+      document.getElementById(host).appendChild(card);
+    }
+  </script>
+  <hr class="divider">
+
   <h1>Paul's Pet Card and Treatment Card</h1>
   <p class="subtitle">Records in input_text helpers (JSON: who and when, plus the one before). Logged in as Paul (person.paul_loy). Tap a feed to record it; tap a fed one or a treatment for details and Undo (the mock applies input_text.set_value after 150 ms).</p>
   <section>

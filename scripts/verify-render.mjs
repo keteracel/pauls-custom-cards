@@ -834,6 +834,63 @@ assert(/mode must be an input_select/.test(modeErrors[0] ?? '') && /day or night
   && /sun row has no periods/.test(modeErrors[2] ?? '') && /needs a list of periods/.test(modeErrors[3] ?? ''),
   `bad mode and sun configs are rejected (got ${JSON.stringify(modeErrors)})`);
 
+// --- Wind history card ---
+console.log('\nWind history card render checks:');
+await page.waitForFunction(() => document.querySelector('#windh-host paul-wind-history-card')?.shadowRoot?.querySelector('.chart.direction svg'));
+await page.evaluate(() => document.querySelector('#windh-host').scrollIntoView());
+await page.waitForTimeout(300);
+const wh = await page.evaluate(() => {
+  const sr = document.querySelector('#windh-host paul-wind-history-card').shadowRoot;
+  const call = window.windHistoryCalls[0];
+  return {
+    call: { type: call.type, ids: call.entity_ids, minimal: call.minimal_response, hours: Math.round((Date.parse(call.end_time) - Date.parse(call.start_time)) / 3600e3) },
+    gustPath: (sr.querySelector('path.gust-area')?.getAttribute('d') ?? '').length,
+    speedPath: (sr.querySelector('path.speed-line')?.getAttribute('d') ?? '').length,
+    maxPin: sr.querySelector('.pin.max text')?.textContent.trim(),
+    latestPin: sr.querySelector('.pin.latest text')?.textContent.trim(),
+    avg: sr.querySelector('.avglabel')?.textContent.trim(),
+    dirLabels: [...sr.querySelectorAll('.chart.direction .ylabel')].map((t) => t.textContent.trim()),
+    dots: sr.querySelectorAll('.chart.direction circle.dot').length,
+    times: [...sr.querySelectorAll('.chart.speed .tlabel')].map((t) => t.textContent.trim()),
+    legend: [...sr.querySelectorAll('.chart.speed .key')].map((k) => k.textContent.trim()),
+    width: Math.round(sr.querySelector('.chart.speed svg').getBoundingClientRect().width),
+    host: Math.round(document.querySelector('#windh-host').getBoundingClientRect().width),
+  };
+});
+assert(wh.call.type === 'history/history_during_period' && wh.call.ids.length === 3 && wh.call.minimal && wh.call.hours === 24,
+  `it asks HA for 24 hours of minimal history for the three sensors (got ${JSON.stringify(wh.call)})`);
+assert(wh.gustPath > 100 && wh.speedPath > 100, `gusts are an area and speed a line (got ${JSON.stringify({ g: wh.gustPath, s: wh.speedPath })})`);
+assert(wh.maxPin === '5.7' && /^\d+\.\d$/.test(wh.latestPin ?? '') && /^average \d+\.\d$/.test(wh.avg ?? ''),
+  `the strongest gust is pinned, with the latest and the dashed average (got ${JSON.stringify({ max: wh.maxPin, latest: wh.latestPin, avg: wh.avg })})`);
+assert(JSON.stringify(wh.dirLabels) === '["N","E","S","W","N"]' && wh.dots > 200 && wh.dots < 288,
+  `direction is dots on N–E–S–W–N, calm left out (got ${JSON.stringify({ labels: wh.dirLabels, dots: wh.dots })})`);
+assert(wh.times.length >= 4 && wh.times.every((t) => /^\d\d:00$/.test(t)) && JSON.stringify(wh.legend) === '["Wind speed","Gust"]',
+  `times on whole hours and a legend (got ${JSON.stringify({ times: wh.times, legend: wh.legend })})`);
+assert(Math.abs(wh.width - (wh.host - 16)) <= 2, `the charts fill the card's width (got ${wh.width} in ${wh.host})`);
+const readout = await page.evaluate(async () => {
+  const sr = document.querySelector('#windh-host paul-wind-history-card').shadowRoot;
+  const svgEl = sr.querySelector('.chart.speed svg');
+  const r = svgEl.getBoundingClientRect();
+  svgEl.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + 60, bubbles: true }));
+  await new Promise((res) => setTimeout(res, 100));
+  return { speed: sr.querySelector('.chart.speed .readout').textContent.trim(), dir: sr.querySelector('.chart.direction .readout').textContent.trim(), cursor: sr.querySelectorAll('line.cursor').length };
+});
+assert(/^\d\d:\d\d · speed \d+\.\d, gust \d+\.\d m\/s$/.test(readout.speed) && /^\d\d:\d\d · (calm|[NESW]{1,2} \(\d+°\))$/.test(readout.dir) && readout.cursor === 2,
+  `hovering shows that time's values on both charts (got ${JSON.stringify(readout)})`);
+await page.locator('#windh-host').screenshot({ path: join(OUT, 'wind-history-card.png') });
+await page.evaluate(() => document.querySelector('#windh-narrow').scrollIntoView());
+await page.waitForTimeout(200);
+await page.locator('#windh-narrow').screenshot({ path: join(OUT, 'wind-history-card-narrow.png') });
+const whErr = await page.evaluate(() => document.querySelector('#windh-error paul-wind-history-card').shadowRoot.querySelector('.msg')?.textContent.trim());
+assert(/Couldn't load the wind history: history unavailable/.test(whErr ?? ''), `a failed history load says so (got ${JSON.stringify(whErr)})`);
+const whErrors = await page.evaluate(() => [
+  { type: 'x' },
+  { type: 'x', speed_entity: 'not an entity' },
+  { type: 'x', speed_entity: 'sensor.a', hours: 0 },
+].map((c) => { try { document.createElement('paul-wind-history-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/at least one of/.test(whErrors[0] ?? '') && /must be an entity ID/.test(whErrors[1] ?? '') && /hours must be/.test(whErrors[2] ?? ''),
+  `bad configs are rejected (got ${JSON.stringify(whErrors)})`);
+
 // --- Pet card and treatment card ---
 console.log('\nPet and treatment card render checks:');
 await page.waitForFunction(() => document.querySelector('#treatment-host paul-treatment-card')?.shadowRoot?.querySelector('.row'));
