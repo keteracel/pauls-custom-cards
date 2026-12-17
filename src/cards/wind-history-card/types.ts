@@ -14,4 +14,6 @@ export interface WindHistoryCardConfig {
   speed_color?: string;
   /** Colour of the gust area (default light blue). */
   gust_color?: string;
+  /** Set by the sections dashboard. With a number of `rows`, the charts grow to fill the card's cell. */
+  grid_options?: { columns?: number | string; rows?: number | string };
 }

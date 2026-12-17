@@ -66,7 +66,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 |---|---|---|
 | Gauge | 6 (minimum 4) | 3 rows |
 | Wind | 12 (minimum 6) | fits the compass |
-| Wind history | 12 (minimum 6) | fits the charts (about 4 rows with direction, 3 without) |
+| Wind history | 12 (minimum 6) | fits the charts (about 4 rows with direction, 3 without), or fills a set number of rows |
 | Flow | full width (minimum 6) | fits the diagram |
 | Link | 6 (minimum 3) | 1 row |
 | Pager | full width | takes no space; the arrows sit on the screen edges |
@@ -212,6 +212,7 @@ direction_entity: sensor.wind_direction   # degrees (0–360)
 - Speed chart: gusts as a filled area, speed as a line, a dashed line at the average gust, and pins on the strongest gust and the latest. Without a gust sensor, the pins and average follow the speed.
 - Direction chart: a dot per bucket on an N–E–S–W–N axis. Calm buckets (speed 0 throughout) are left out.
 - It fetches the history when it appears and every 5 minutes. If the history can't be loaded, it says so.
+- In a sections dashboard, give it a number of `rows` (`grid_options: { rows: 9 }`) and the charts grow to fill that height, the speed chart taking a little more than half; without one they're a fixed size.
 
 #### Options
 
