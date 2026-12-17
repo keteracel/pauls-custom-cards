@@ -15,7 +15,13 @@ export interface ScheduleRowConfig {
   name: string;
   /** Days this row applies to (mon … sun): today's row is highlighted with a "now" line. */
   days?: string[];
-  periods: SchedulePeriodConfig[];
+  /** The row's periods. Not used by a `sun` row. */
+  periods?: SchedulePeriodConfig[];
+  /** A read-only row from sun.sun instead of periods: `day` is on from dawn to dusk,
+   *  `night` from dusk to dawn. */
+  sun?: 'day' | 'night';
+  /** With the card's `mode`: the mode options this row is shown for. A row without it always shows. */
+  modes?: string[];
 }
 
 export interface ScheduleCardConfig {
@@ -26,5 +32,8 @@ export interface ScheduleCardConfig {
   step_minutes?: number;
   /** Block colour (any CSS colour; default the climate "heat" colour). */
   color?: string;
+  /** An input_select (or select) choosing the schedule's kind, e.g. Every day / Dawn to dusk.
+   *  Adds a ⚙ that picks among its options, and shows only the rows for the current one. */
+  mode?: string;
   rows: ScheduleRowConfig[];
 }

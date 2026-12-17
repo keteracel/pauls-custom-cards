@@ -34,7 +34,7 @@ An on/off switch where both states have their own label, colour and icon, for se
 
 ### Paul's Schedule Card (`paul-schedule-card`)
 
-A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons in a pop-up, or delete it; **+** adds a period. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
+A simple timetable editor. Each row (say **Weekdays** and **Weekend**) is a day's timeline with its periods drawn as blocks showing their temperature. Tap a block to change its start, end and temperature with −/+ buttons in a pop-up, or delete it; **+** adds a period. Optionally a ⚙ picks what kind of schedule it is, such as every day, weekdays and weekend, or dawn to dusk. The periods are kept in ordinary helpers, so anyone can change them, not only admins.
 
 ### Paul's Pet Card (`paul-pet-card`)
 
@@ -353,13 +353,31 @@ The card only stores the timetable. Something else acts on it, such as a templat
 - **+** switches on the row's first unused period, an hour long after the last one (or wherever there's room), and opens its pop-up. **Delete period** switches it off.
 - Today's row is highlighted, with a line at the current time.
 
+#### A choice of schedule (`mode`)
+
+Give `mode` an input_select (or select) whose options are kinds of schedule, and tag rows with the `modes` they belong to. The card shows only the current option's rows (rows without `modes` always show), and a ⚙ on the hour axis opens a chooser of the options, the current one ticked; choosing one calls `select_option`. A `sun` row has no periods: it draws today's dawn to dusk (`sun: day`) or dusk to dawn (`sun: night`) from `sun.sun`, read-only, with no **+**.
+
+```yaml
+type: custom:paul-schedule-card
+mode: input_select.socket_plant_light_follows   # Every day / Weekdays and weekend / Dawn to dusk / Dusk to dawn
+rows:
+  - { name: Every day, modes: [Every day], days: [mon, tue, wed, thu, fri, sat, sun], periods: [...] }
+  - { name: Weekdays, modes: [Weekdays and weekend], days: [mon, tue, wed, thu, fri], periods: [...] }
+  - { name: Weekend, modes: [Weekdays and weekend], days: [sat, sun], periods: [...] }
+  - { name: Dawn to dusk, modes: [Dawn to dusk], sun: day }
+  - { name: Dusk to dawn, modes: [Dusk to dawn], sun: night }
+```
+
+As with the periods, the card only shows and sets the choice: something else (a template sensor and automation) follows it.
+
 #### Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `rows` | list | — | Required. Each row: `name`, optional `days` (`mon` … `sun`) and `periods` |
+| `rows` | list | — | Required. Each row: `name`, optional `days` (`mon` … `sun`) and `modes`, and `periods` or `sun` (`day` or `night`) |
 | `rows[].periods[]` | map | — | `enabled` (on/off entity), `start` and `end` (input_datetime, time only), optional `temperature` (input_number or number) |
 | `title` | text | none | Heading inside the card |
+| `mode` | entity | none | input_select or select choosing the kind of schedule: adds the ⚙ and shows only the rows whose `modes` include its state |
 | `step_minutes` | number | `15` | Minutes per −/+ press for start and end; must divide an hour |
 | `color` | colour | the theme's heating colour | Colour of the blocks and editor |
 

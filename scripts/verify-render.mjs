@@ -773,6 +773,67 @@ assert(/rows must be a list/.test(scheduleErrors[0] ?? '') && /must be an input_
   && /isn't one of/.test(scheduleErrors[2] ?? '') && /step_minutes/.test(scheduleErrors[3] ?? ''),
   `bad configs are rejected (got ${JSON.stringify(scheduleErrors)})`);
 
+// --- Schedule card with a mode ---
+console.log('\nSchedule card mode checks:');
+await page.waitForFunction(() => document.querySelector('#schedule-mode paul-schedule-card')?.shadowRoot?.querySelector('.cog'));
+await page.evaluate(() => document.querySelector('#schedule-mode').scrollIntoView());
+const modeView = () => page.evaluate(() => {
+  const sr = document.querySelector('#schedule-mode paul-schedule-card').shadowRoot;
+  return {
+    labels: [...sr.querySelectorAll('.grid .label')].map((l) => l.textContent.trim()),
+    sun: [...sr.querySelectorAll('.block.sun')].map((b) => b.textContent.trim() || b.getAttribute('aria-label')),
+    adds: sr.querySelectorAll('.add').length,
+  };
+});
+const everyDay = await modeView();
+assert(JSON.stringify(everyDay.labels) === '["Every day"]' && everyDay.adds === 1, `only the current mode's rows show (got ${JSON.stringify(everyDay)})`);
+const noCog = await page.evaluate(() => !document.querySelector('#schedule-host paul-schedule-card').shadowRoot.querySelector('.cog'));
+assert(noCog, 'a card without mode has no cog');
+await page.locator('#schedule-mode').screenshot({ path: join(OUT, 'schedule-card-mode.png') });
+const chooser = await page.evaluate(async () => {
+  const sr = document.querySelector('#schedule-mode paul-schedule-card').shadowRoot;
+  sr.querySelector('.cog').click();
+  await new Promise((r) => setTimeout(r, 100));
+  return { open: sr.querySelector('dialog.popup').open, options: [...sr.querySelectorAll('.option')].map((o) => `${o.textContent.trim()}${o.classList.contains('current') ? '*' : ''}`) };
+});
+assert(chooser.open && JSON.stringify(chooser.options) === '["Every day*","Weekdays and weekend","Dawn to dusk","Dusk to dawn"]',
+  `the cog opens a chooser of the mode's options, the current one ticked (got ${JSON.stringify(chooser)})`);
+await page.screenshot({ path: join(OUT, 'schedule-card-mode-chooser.png') });
+const pick = (name) => page.evaluate(async (name) => {
+  window.modeCalls.length = 0;
+  const sr = document.querySelector('#schedule-mode paul-schedule-card').shadowRoot;
+  if (!sr.querySelector('dialog.popup').open) { sr.querySelector('.cog').click(); await new Promise((r) => setTimeout(r, 100)); }
+  [...sr.querySelectorAll('.option')].find((o) => o.textContent.trim() === name).click();
+  await new Promise((r) => setTimeout(r, 400));
+  return { calls: [...window.modeCalls], open: sr.querySelector('dialog.popup').open };
+}, name);
+const toDay = await pick('Dawn to dusk');
+const day = await modeView();
+assert(JSON.stringify(toDay.calls) === '["input_select.select_option input_select.socket_plant_light_follows Dawn to dusk"]' && !toDay.open,
+  `choosing calls input_select.select_option and closes (got ${JSON.stringify(toDay)})`);
+assert(JSON.stringify(day.labels) === '["Dawn to dusk"]' && JSON.stringify(day.sun) === '["07:22–16:37"]' && day.adds === 0,
+  `dawn to dusk is one read-only bar, no + (got ${JSON.stringify(day)})`);
+await page.locator('#schedule-mode').screenshot({ path: join(OUT, 'schedule-card-mode-dawn.png') });
+await pick('Dusk to dawn');
+const night = await modeView();
+assert(JSON.stringify(night.labels) === '["Dusk to dawn"]' && JSON.stringify(night.sun) === '["to 07:22","from 16:37"]' && night.adds === 0,
+  `dusk to dawn is two read-only bars (got ${JSON.stringify(night)})`);
+await pick('Weekdays and weekend');
+const split = await modeView();
+assert(JSON.stringify(split.labels) === '["Weekdays","Weekend"]' && split.adds === 2, `weekdays and weekend show two rows (got ${JSON.stringify(split)})`);
+await page.evaluate(() => document.querySelector('#schedule-mode-narrow').scrollIntoView());
+await page.locator('#schedule-mode-narrow').screenshot({ path: join(OUT, 'schedule-card-mode-narrow.png') });
+await pick('Dawn to dusk');
+const modeErrors = await page.evaluate(() => [
+  { type: 'x', mode: 'input_boolean.a', rows: [{ name: 'A', sun: 'day' }] },
+  { type: 'x', rows: [{ name: 'A', sun: 'noon' }] },
+  { type: 'x', rows: [{ name: 'A', sun: 'day', periods: [] }] },
+  { type: 'x', rows: [{ name: 'A' }] },
+].map((c) => { try { document.createElement('paul-schedule-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/mode must be an input_select/.test(modeErrors[0] ?? '') && /day or night/.test(modeErrors[1] ?? '')
+  && /sun row has no periods/.test(modeErrors[2] ?? '') && /needs a list of periods/.test(modeErrors[3] ?? ''),
+  `bad mode and sun configs are rejected (got ${JSON.stringify(modeErrors)})`);
+
 // --- Pet card and treatment card ---
 console.log('\nPet and treatment card render checks:');
 await page.waitForFunction(() => document.querySelector('#treatment-host paul-treatment-card')?.shadowRoot?.querySelector('.row'));
