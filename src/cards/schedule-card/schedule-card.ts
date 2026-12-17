@@ -40,6 +40,10 @@ export class ScheduleCard extends LitElement {
   @state()
   private _pending: Record<string, { value: string; until: number }> = {};
 
+  /** The mode chooser is open. */
+  @state()
+  private _choosing = false;
+
   private _clock?: number;
 
   /** The timeline's width in px, so a block only shows its temperature where it fits. */
@@ -69,21 +73,65 @@ export class ScheduleCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 2 + (this._config?.rows.length ?? 0);
+    return 2 + (this._config ? this._visibleRows().length : 0);
+  }
+
+  /** The current mode option (undefined without a mode, or while it's unavailable). */
+  private _mode(): string | undefined {
+    if (!this._config.mode) return undefined;
+    const v = this._value(this._config.mode);
+    return v === undefined || v === 'unavailable' || v === 'unknown' ? undefined : v;
+  }
+
+  /** [config index, row] of the rows to show: those without `modes`, and with a mode, those for it. */
+  private _visibleRows(): [number, ScheduleRowConfig][] {
+    const mode = this._mode();
+    return this._config.rows
+      .map((row, r) => [r, row] as [number, ScheduleRowConfig])
+      .filter(([, row]) => !row.modes || !this._config.mode || (mode !== undefined && row.modes.includes(mode)));
+  }
+
+  /** Minutes since midnight (local) of sun.sun's next dawn and dusk. */
+  private _sunTimes(): { dawn: number; dusk: number } | undefined {
+    const a = this.hass?.states['sun.sun']?.attributes as Record<string, unknown> | undefined;
+    const mins = (v: unknown) => {
+      const d = typeof v === 'string' ? new Date(v) : undefined;
+      return d && !Number.isNaN(d.getTime()) ? d.getHours() * 60 + d.getMinutes() : NaN;
+    };
+    const dawn = mins(a?.next_dawn);
+    const dusk = mins(a?.next_dusk);
+    return Number.isFinite(dawn) && Number.isFinite(dusk) ? { dawn, dusk } : undefined;
+  }
+
+  private _chooseMode(option: string): void {
+    const mode = this._config.mode;
+    if (!mode) return;
+    this._send(mode, option, mode.split('.')[0], 'select_option', { option });
+    this._choosing = false;
   }
 
   public setConfig(config: ScheduleCardConfig): void {
     if (!Array.isArray(config.rows) || !config.rows.length) {
       throw new Error('[paul-schedule-card] rows must be a list, e.g. [{ name: Weekdays, periods: [...] }].');
     }
+    if (config.mode != null && (!ENTITY.test(config.mode) || !/^(input_select|select)\./.test(config.mode))) {
+      throw new Error('[paul-schedule-card] mode must be an input_select or select.');
+    }
     config.rows.forEach((row, r) => {
-      if (!row || typeof row.name !== 'string' || !Array.isArray(row.periods) || !row.periods.length) {
-        throw new Error(`[paul-schedule-card] rows[${r}] needs a name and a list of periods.`);
+      if (!row || typeof row.name !== 'string') throw new Error(`[paul-schedule-card] rows[${r}] needs a name.`);
+      if (row.modes != null && !(Array.isArray(row.modes) && row.modes.every((m) => typeof m === 'string'))) {
+        throw new Error(`[paul-schedule-card] rows[${r}].modes must be a list of the mode's options.`);
+      }
+      if (row.sun != null) {
+        if (row.sun !== 'day' && row.sun !== 'night') throw new Error(`[paul-schedule-card] rows[${r}].sun must be day or night.`);
+        if (row.periods != null) throw new Error(`[paul-schedule-card] rows[${r}]: a sun row has no periods.`);
+      } else if (!Array.isArray(row.periods) || !row.periods.length) {
+        throw new Error(`[paul-schedule-card] rows[${r}] needs a list of periods (or sun: day / night).`);
       }
       for (const d of row.days ?? []) {
         if (!DAYS.includes(d)) throw new Error(`[paul-schedule-card] rows[${r}].days: "${d}" isn't one of ${DAYS.join(', ')}.`);
       }
-      row.periods.forEach((p, i) => {
+      (row.periods ?? []).forEach((p, i) => {
         for (const key of ['enabled', 'start', 'end'] as const) {
           if (typeof p?.[key] !== 'string' || !ENTITY.test(p[key])) {
             throw new Error(`[paul-schedule-card] rows[${r}].periods[${i}].${key} must be an entity ID.`);
@@ -104,6 +152,7 @@ export class ScheduleCard extends LitElement {
     }
     this._config = config;
     this._selected = undefined;
+    this._choosing = false;
   }
 
   public override connectedCallback(): void {
@@ -124,8 +173,9 @@ export class ScheduleCard extends LitElement {
     // height wherever it is. Open it while a period is selected.
     const dialog = this.renderRoot.querySelector<HTMLDialogElement>('dialog.popup');
     if (dialog) {
-      if (this._selected && !dialog.open) dialog.showModal?.();
-      else if (!this._selected && dialog.open) dialog.close();
+      const want = !!this._selected || this._choosing;
+      if (want && !dialog.open) dialog.showModal?.();
+      else if (!want && dialog.open) dialog.close();
     }
     const track = this.renderRoot.querySelector('.track');
     if (track && !this._resize && typeof ResizeObserver !== 'undefined') {
@@ -147,7 +197,7 @@ export class ScheduleCard extends LitElement {
   }
 
   private _periods(row: ScheduleRowConfig): Period[] {
-    return row.periods.map((cfg, index) => {
+    return (row.periods ?? []).map((cfg, index) => {
       const start = parseTime(this._value(cfg.start));
       const end = parseTime(this._value(cfg.end), true);
       const t = cfg.temperature ? Number(this._value(cfg.temperature)) : undefined;
@@ -186,14 +236,15 @@ export class ScheduleCard extends LitElement {
   private _stepTime(row: number, period: number, which: 'start' | 'end', delta: number): void {
     const periods = this._periods(this._config.rows[row]);
     const p = periods[period];
-    if (!p.valid) return;
+    if (!p?.valid) return;
     const others = this._others(periods, p);
     if (which === 'start') this._setTime(p.cfg.start, stepStart(p, others, delta, this._step));
     else this._setTime(p.cfg.end, stepEnd(p, others, delta, this._step));
   }
 
   private _stepTemperature(row: number, period: number, dir: 1 | -1): void {
-    const cfg = this._config.rows[row].periods[period];
+    const cfg = this._config.rows[row].periods?.[period];
+    if (!cfg) return;
     const entity = cfg.temperature ? this.hass?.states[cfg.temperature] : undefined;
     if (!cfg.temperature || !entity) return;
     const a = entity.attributes as Record<string, unknown>;
@@ -220,7 +271,8 @@ export class ScheduleCard extends LitElement {
   }
 
   private _delete(row: number, period: number): void {
-    this._setOn(this._config.rows[row].periods[period].enabled, false);
+    const cfg = this._config.rows[row].periods?.[period];
+    if (cfg) this._setOn(cfg.enabled, false);
     this._selected = undefined;
   }
 
@@ -249,6 +301,7 @@ export class ScheduleCard extends LitElement {
     const nowMins = now.getHours() * 60 + now.getMinutes();
     const color = this._config.color ?? 'var(--state-climate-heat-color, #ff8100)';
     const sel = this._selected;
+    const rows = this._visibleRows();
 
     return html`
       <ha-card style=${styleMap({ '--schedule-color': color })}>
@@ -258,17 +311,21 @@ export class ScheduleCard extends LitElement {
           <div class="axis">
             ${[0, 6, 12, 18, 24].map((h) => html`<span style=${styleMap({ left: `${(h / 24) * 100}%` })}>${String(h).padStart(2, '0')}</span>`)}
           </div>
-          <div></div>
-          ${this._config.rows.map((row, r) => this._renderRow(row, r, today, nowMins))}
+          ${this._config.mode
+            ? html`<button class="cog" title="Change the schedule" aria-label="Change the schedule" @click=${() => { this._choosing = true; }}><ha-icon icon="mdi:cog"></ha-icon></button>`
+            : html`<div></div>`}
+          ${rows.length
+            ? rows.map(([r, row]) => (row.sun ? this._renderSunRow(row, today, nowMins) : this._renderRow(row, r, today, nowMins)))
+            : html`<div></div><div class="track empty">Schedule unavailable</div><div></div>`}
         </div>
       </ha-card>
       <dialog
         class="popup"
         style=${styleMap({ '--schedule-color': color })}
-        aria-label="Edit period"
-        @close=${() => { this._selected = undefined; }}
-        @click=${(e: Event) => { if (e.target === e.currentTarget) this._selected = undefined; }}
-      >${sel ? this._renderEditor(sel.row, sel.period) : nothing}</dialog>
+        aria-label=${this._choosing ? 'Change the schedule' : 'Edit period'}
+        @close=${() => { this._selected = undefined; this._choosing = false; }}
+        @click=${(e: Event) => { if (e.target === e.currentTarget) { this._selected = undefined; this._choosing = false; } }}
+      >${this._choosing ? this._renderChooser() : sel ? this._renderEditor(sel.row, sel.period) : nothing}</dialog>
     `;
   }
 
@@ -298,6 +355,56 @@ export class ScheduleCard extends LitElement {
       <button class="add" title="Add a period" aria-label=${`Add a period to ${row.name}`} ?disabled=${!canAdd} @click=${() => this._add(r)}>
         <ha-icon icon="mdi:plus"></ha-icon>
       </button>
+    `;
+  }
+
+  /** A read-only row from sun.sun: dawn to dusk (`day`) or dusk to dawn (`night`). */
+  private _renderSunRow(row: ScheduleRowConfig, today: string, nowMins: number) {
+    const t = this._sunTimes();
+    const isToday = row.days ? row.days.includes(today) : true;
+    const spans: { start: number; end: number; text: string; title: string }[] = !t ? []
+      : row.sun === 'day'
+        ? [{ start: t.dawn, end: t.dusk, text: `${formatTime(t.dawn)}–${formatTime(t.dusk)}`, title: `On at dawn, ${formatTime(t.dawn)}, off at dusk, ${formatTime(t.dusk)}` }]
+        : [
+          { start: 0, end: t.dawn, text: `to ${formatTime(t.dawn)}`, title: `On until dawn, ${formatTime(t.dawn)}` },
+          { start: t.dusk, end: DAY, text: `from ${formatTime(t.dusk)}`, title: `On from dusk, ${formatTime(t.dusk)}` },
+        ];
+    return html`
+      <div class="label ${isToday ? 'today' : ''}">${row.name}</div>
+      <div class="track" title=${t ? spans.map((s) => s.title).join('; ') : 'Dawn and dusk times unavailable'}>
+        ${[6, 12, 18].map((h) => html`<span class="tick" style=${styleMap({ left: `${(h / 24) * 100}%` })}></span>`)}
+        ${spans.filter((s) => s.end > s.start).map((s) => {
+          const width = ((s.end - s.start) / DAY) * 100;
+          return html`<span class="block sun" role="img" aria-label=${s.title}
+            style=${styleMap({ left: `${(s.start / DAY) * 100}%`, width: `${width}%` })}>${this._fits(s.text, width) ? s.text : ''}</span>`;
+        })}
+        ${!t ? html`<span class="empty">Dawn and dusk unavailable</span>` : nothing}
+        ${isToday ? html`<span class="now" style=${styleMap({ left: `${(nowMins / DAY) * 100}%` })}></span>` : nothing}
+      </div>
+      <div></div>
+    `;
+  }
+
+  /** The ⚙'s chooser: the mode entity's options, the current one ticked. */
+  private _renderChooser() {
+    const mode = this._config.mode;
+    const options = mode ? this.hass?.states[mode]?.attributes.options : undefined;
+    const current = this._mode();
+    return html`
+      <div class="editor">
+        <div class="ehead">
+          <span>Schedule</span>
+          <button class="close" aria-label="Close" @click=${() => { this._choosing = false; }}><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="options" role="radiogroup" aria-label="Schedule">
+          ${Array.isArray(options) && options.length
+            ? options.map((o) => html`<button class="option ${o === current ? 'current' : ''}" role="radio"
+                aria-checked=${o === current ? 'true' : 'false'} @click=${() => this._chooseMode(String(o))}>
+                <span>${o}</span>${o === current ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}
+              </button>`)
+            : html`<span class="slabel">The schedule's options aren't available.</span>`}
+        </div>
+      </div>
     `;
   }
 
@@ -418,6 +525,30 @@ export class ScheduleCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
       .add:disabled, .sbtn:disabled { opacity: 0.35; cursor: default; }
+      /* On the hour axis, above the + buttons; negative margins keep the axis row short. */
+      .cog {
+        display: flex; align-items: center; justify-content: center;
+        justify-self: center;
+        width: 32px; height: 32px; margin: -9px 0;
+        padding: 0; border: none; border-radius: 50%;
+        background: none; color: var(--secondary-text-color);
+        cursor: pointer; -webkit-tap-highlight-color: transparent;
+      }
+      .cog:hover, .cog:focus-visible { color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+      .block.sun { display: flex; align-items: center; justify-content: center; cursor: default; }
+      .block.sun::before { content: none; }
+      .empty { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 0.8rem; color: var(--secondary-text-color); }
+      .track.empty { display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--secondary-text-color); }
+      .options { display: flex; flex-direction: column; gap: 6px; }
+      .option {
+        display: flex; align-items: center; justify-content: space-between;
+        min-height: 48px; padding: 0 14px;
+        border: 1px solid color-mix(in srgb, var(--primary-text-color) 12%, transparent);
+        border-radius: 10px;
+        background: none; color: var(--primary-text-color);
+        font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer;
+      }
+      .option.current { border-color: var(--schedule-color); background: color-mix(in srgb, var(--schedule-color) 15%, transparent); font-weight: 500; }
       dialog.popup {
         width: min(380px, calc(100vw - 32px));
         max-height: calc(100vh - 32px);

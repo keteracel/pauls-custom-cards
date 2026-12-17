@@ -1295,6 +1295,67 @@
       document.getElementById(host).appendChild(card);
     }
   </script>
+  <h1>Paul's Schedule Card: with a mode</h1>
+  <p class="subtitle">A socket's schedule with <code>mode</code>: ⚙ picks Every day, Weekdays and weekend, Dawn to dusk or Dusk to dawn (input_select.select_option), and only that mode's rows show. The sun rows are read-only, from sun.sun (dawn 07:22, dusk 16:37).</p>
+  <section>
+    <div id="schedule-mode" style="width: 520px;"></div>
+    <div id="schedule-mode-narrow" style="width: 340px; margin-top: 12px;"></div>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-schedule-card');
+    const states = {};
+    const put = (id, state, attributes = {}) => { states[id] = { entity_id: id, state, attributes }; };
+    const at = (h, m, days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    put('sun.sun', 'above_horizon', { next_dawn: at(7, 22, 1), next_dusk: at(16, 37) });
+    put('input_select.socket_plant_light_follows', 'Every day', { options: ['Every day', 'Weekdays and weekend', 'Dawn to dusk', 'Dusk to dawn'] });
+    const groups = { 1: [['17:00', '23:00', 'on'], ['06:00', '08:00', 'off']], w1: [['09:00', '12:00', 'on'], ['18:00', '23:00', 'on']] };
+    for (const [g, ps] of Object.entries({ day: groups[1], weekend: groups.w1 })) ps.forEach(([a, b, on], i) => {
+      put(`input_boolean.socket_plant_light_${g}${i + 1}_on`, on);
+      put(`input_datetime.socket_plant_light_${g}${i + 1}_start`, `${a}:00`, { has_time: true, has_date: false });
+      put(`input_datetime.socket_plant_light_${g}${i + 1}_end`, `${b}:00`, { has_time: true, has_date: false });
+    });
+    const cards = [];
+    window.modeCalls = [];
+    const hass = () => ({
+      states: { ...states },
+      callService: (domain, service, data) => {
+        window.modeCalls.push(`${domain}.${service} ${data.entity_id}${data.option ? ' ' + data.option : ''}`);
+        setTimeout(() => {
+          const s = states[data.entity_id];
+          const state = data.option ?? data.time ?? (service === 'turn_on' ? 'on' : 'off');
+          states[data.entity_id] = { ...s, state };
+          const h = hass();
+          cards.forEach((c) => { c.hass = h; });
+        }, 150);
+        return Promise.resolve();
+      },
+    });
+    const periods = (g) => [1, 2].map((i) => ({
+      enabled: `input_boolean.socket_plant_light_${g}${i}_on`,
+      start: `input_datetime.socket_plant_light_${g}${i}_start`,
+      end: `input_datetime.socket_plant_light_${g}${i}_end`,
+    }));
+    const config = {
+      type: 'custom:paul-schedule-card',
+      color: '#2e7d32',
+      mode: 'input_select.socket_plant_light_follows',
+      rows: [
+        { name: 'Every day', modes: ['Every day'], days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], periods: periods('day') },
+        { name: 'Weekdays', modes: ['Weekdays and weekend'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: periods('day') },
+        { name: 'Weekend', modes: ['Weekdays and weekend'], days: ['sat', 'sun'], periods: periods('weekend') },
+        { name: 'Dawn to dusk', modes: ['Dawn to dusk'], sun: 'day' },
+        { name: 'Dusk to dawn', modes: ['Dusk to dawn'], sun: 'night' },
+      ],
+    };
+    for (const host of ['schedule-mode', 'schedule-mode-narrow']) {
+      const card = document.createElement('paul-schedule-card');
+      card.setConfig(config);
+      card.hass = hass();
+      cards.push(card);
+      document.getElementById(host).appendChild(card);
+    }
+  </script>
   <hr class="divider">
 
   <h1>Paul's Pet Card and Treatment Card</h1>
