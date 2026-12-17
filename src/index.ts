@@ -9,6 +9,7 @@ import './cards/toggle-card/toggle-card.js';
 import './cards/schedule-card/schedule-card.js';
 import './cards/pet-card/pet-card.js';
 import './cards/treatment-card/treatment-card.js';
+import './cards/popup-card/popup-card.js';
 
 declare global {
   interface Window {
@@ -129,6 +130,16 @@ if (!window.customCards.some(c => c.type === 'paul-treatment-card')) {
     type: 'paul-treatment-card',
     name: "Paul's Treatment Card",
     description: 'Repeating jobs such as flea and worming treatments: who did each last, when, and when it\'s next due.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-popup-card')) {
+  window.customCards.push({
+    type: 'paul-popup-card',
+    name: "Paul's Pop-up Card",
+    description: 'A row that opens a pop-up of any cards, laid out like a sections dashboard, e.g. all the details and graphs behind a simple card.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });

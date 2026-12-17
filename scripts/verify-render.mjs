@@ -874,6 +874,68 @@ const careErrors = await page.evaluate(() => [
 assert(/name is required/.test(careErrors[0] ?? '') && /input_text entity/.test(careErrors[1] ?? '') && /late_after/.test(careErrors[2] ?? '')
   && /every_months or every_days/.test(careErrors[3] ?? '') && /not both/.test(careErrors[4] ?? ''), `bad configs are rejected (got ${JSON.stringify(careErrors)})`);
 
+// Pop-up card: a row that opens a dialog of other cards in sections.
+console.log('\npaul-popup-card');
+await page.waitForFunction(() => document.querySelector('#popup-host paul-popup-card')?.shadowRoot?.querySelector('ha-card .name'));
+const popupRow = await page.evaluate(() => {
+  const sr = document.querySelector('#popup-host paul-popup-card').shadowRoot;
+  return { name: sr.querySelector('.name')?.textContent.trim(), open: sr.querySelector('dialog.popup').open, cells: sr.querySelectorAll('.cell').length };
+});
+assert(popupRow.name === 'Details' && !popupRow.open && popupRow.cells === 0, `shows the row, closed, with no cards made yet (got ${JSON.stringify(popupRow)})`);
+await page.evaluate(() => document.querySelector('#popup-host').scrollIntoView());
+await page.locator('#popup-host').screenshot({ path: join(OUT, 'popup-card.png') });
+await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('ha-card').click());
+await page.waitForFunction(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelectorAll('.cell').length === 5);
+await page.waitForTimeout(300);
+const popupOpen = await page.evaluate(() => {
+  const sr = document.querySelector('#popup-host paul-popup-card').shadowRoot;
+  const cells = [...sr.querySelectorAll('.cell')];
+  const gauge = cells[0].querySelector('paul-gauge-card');
+  return {
+    open: sr.querySelector('dialog.popup').open,
+    title: sr.querySelector('.title')?.textContent.trim(),
+    sections: sr.querySelectorAll('.section').length,
+    columns: getComputedStyle(sr.querySelector('.body')).gridTemplateColumns.split(' ').length,
+    gaugeSpan: cells[0].style.gridColumn, gaugeHeight: cells[0].style.height,
+    gaugeHass: !!gauge?.hass, gaugeText: gauge?.shadowRoot?.textContent.includes('20.5'),
+    placeholder: cells[2].textContent.trim(),
+  };
+});
+assert(popupOpen.open && popupOpen.title === 'Floor heating', `tapping the row opens the pop-up with its title (got ${JSON.stringify(popupOpen)})`);
+assert(popupOpen.sections === 2 && popupOpen.columns === 2, `two sections side by side on a wide screen (got ${popupOpen.sections} sections, ${popupOpen.columns} columns)`);
+assert(/span 6/.test(popupOpen.gaugeSpan) && popupOpen.gaugeHeight === '184px', `grid_options size a card: 6 columns, 3 rows = 184px (got ${popupOpen.gaugeSpan}, ${popupOpen.gaugeHeight})`);
+assert(popupOpen.gaugeHass && popupOpen.gaugeText, 'child cards get hass and render (gauge shows 20.5)');
+assert(/tile card \(needs Home Assistant\)/.test(popupOpen.placeholder), `built-in cards show a placeholder outside HA (got ${popupOpen.placeholder})`);
+await page.screenshot({ path: join(OUT, 'popup-card-open.png') });
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+const popupEsc = await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('dialog.popup').open);
+assert(!popupEsc, 'Escape closes it');
+// Phone width: the whole screen, one column.
+await page.setViewportSize({ width: 390, height: 844 });
+await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('ha-card').click());
+await page.waitForTimeout(300);
+const popupPhone = await page.evaluate(() => {
+  const sr = document.querySelector('#popup-host paul-popup-card').shadowRoot;
+  const r = sr.querySelector('dialog.popup').getBoundingClientRect();
+  return { w: Math.round(r.width), h: Math.round(r.height), columns: getComputedStyle(sr.querySelector('.body')).gridTemplateColumns.split(' ').length };
+});
+assert(popupPhone.w === 390 && popupPhone.h === 844 && popupPhone.columns === 1, `on a phone it fills the screen in one column (got ${JSON.stringify(popupPhone)})`);
+await page.screenshot({ path: join(OUT, 'popup-card-phone.png') });
+await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('button.close').click());
+await page.waitForTimeout(100);
+const popupClosed = await page.evaluate(() => document.querySelector('#popup-host paul-popup-card').shadowRoot.querySelector('dialog.popup').open);
+assert(!popupClosed, 'the close button closes it');
+await page.setViewportSize({ width: 1400, height: 1600 });
+const popupErrors = await page.evaluate(() => [
+  { type: 'x', cards: [{ type: 'tile' }] },
+  { type: 'x', name: 'D' },
+  { type: 'x', name: 'D', cards: [{ type: 'tile' }], sections: [{ cards: [{ type: 'tile' }] }] },
+  { type: 'x', name: 'D', sections: [{ cards: [{ entity: 'a.b' }] }] },
+].map((c) => { try { document.createElement('paul-popup-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/name is required/.test(popupErrors[0] ?? '') && /non-empty list/.test(popupErrors[1] ?? '') && /not both/.test(popupErrors[2] ?? '') && /needs a type/.test(popupErrors[3] ?? ''),
+  `bad configs are rejected (got ${JSON.stringify(popupErrors)})`);
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });

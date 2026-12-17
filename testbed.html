@@ -1379,5 +1379,38 @@
       document.getElementById(host).appendChild(card);
     }
   </script>
+  <h1>Paul's Pop-up Card</h1>
+  <p class="subtitle">A row that opens a pop-up of other cards, laid out in sections like a sections dashboard (side by side when wide, stacked on a phone). Outside Home Assistant only custom cards can be made, so built-in ones show a placeholder.</p>
+  <section>
+    <div id="popup-host" style="width: 420px;"></div>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-popup-card');
+    const states = {
+      'sensor.room': { entity_id: 'sensor.room', state: '20.5', attributes: { unit_of_measurement: '°C', friendly_name: 'Room' } },
+      'sensor.floor': { entity_id: 'sensor.floor', state: '17.6', attributes: { unit_of_measurement: '°C', friendly_name: 'Floor' } },
+    };
+    const card = document.createElement('paul-popup-card');
+    card.setConfig({
+      type: 'custom:paul-popup-card',
+      name: 'Details',
+      icon: 'mdi:chart-line',
+      title: 'Floor heating',
+      sections: [
+        { cards: [
+          { type: 'custom:paul-gauge-card', entity: 'sensor.room', name: 'Room', levels: [{ min: 0, max: 18, color: '#1e5fa8' }, { min: 18, max: 40, color: '#0f7a1a' }], grid_options: { columns: 6, rows: 3 } },
+          { type: 'custom:paul-gauge-card', entity: 'sensor.floor', name: 'Floor', levels: [{ min: 0, max: 18, color: '#1e5fa8' }, { min: 18, max: 40, color: '#0f7a1a' }], grid_options: { columns: 6, rows: 3 } },
+          { type: 'tile', entity: 'sensor.floor' },
+        ] },
+        { cards: [
+          { type: 'custom:paul-link-card', title: 'Boost to 23 °C', icon: 'mdi:rocket-launch', show_arrow: false },
+          { type: 'history-graph', entities: ['sensor.room'] },
+        ] },
+      ],
+    });
+    card.hass = { states, locale: { language: 'en-GB' } };
+    document.getElementById('popup-host').appendChild(card);
+  </script>
 </body>
 </html>
