@@ -1071,6 +1071,81 @@ const popupErrors = await page.evaluate(() => [
 assert(/name is required/.test(popupErrors[0] ?? '') && /non-empty list/.test(popupErrors[1] ?? '') && /not both/.test(popupErrors[2] ?? '') && /needs a type/.test(popupErrors[3] ?? ''),
   `bad configs are rejected (got ${JSON.stringify(popupErrors)})`);
 
+// Control card
+console.log('\nControl card');
+const ctl = (cell) => `#${cell} paul-control-card`;
+const ctlInfo = await page.evaluate(() => {
+  const sr = (id) => document.querySelector(`#${id} paul-control-card`).shadowRoot;
+  const t = (id, q) => sr(id).querySelector(q)?.textContent.replace(/\s+/g, ' ').trim();
+  return {
+    count: document.querySelectorAll('#control-grid paul-control-card').length,
+    frontMode: t('control-front-large', '.mode'), frontText: t('control-front-large', '.status .text') ?? null,
+    frontOn: sr('control-front-large').querySelector('.switch').classList.contains('on'),
+    chargerOverride: !!sr('control-charger-large').querySelector('.override'),
+    chargerPill: [t('control-charger-large', '.device-status'), sr('control-charger-large').querySelector('.device-status')?.className],
+    chargerCompactChips: sr('control-charger-compact').querySelectorAll('.chip').length,
+    okValue: t('control-charger-ok-large', '.value'), okPill: sr('control-charger-ok-large').querySelector('.device-status')?.className,
+    floorStatus: t('control-floor-boost-compact', '.status .text'),
+    floorLeft: t('control-floor-boost-large', '.boost-btn'),
+    rows: [document.querySelector('#control-front-large paul-control-card').getGridOptions().rows, document.querySelector('#control-front-compact paul-control-card').getGridOptions().rows],
+  };
+});
+assert(ctlInfo.count === 12, `12 control cards render (6 devices, large and compact) (got ${ctlInfo.count})`);
+assert(/Manual/.test(ctlInfo.frontMode ?? '') && ctlInfo.frontText === null && ctlInfo.frontOn, `Manual badge, no repeated status, switch on (got ${JSON.stringify(ctlInfo)})`);
+assert(ctlInfo.chargerOverride && ctlInfo.chargerPill[0] === 'Suspended EV' && /warn/.test(ctlInfo.chargerPill[1]) && ctlInfo.chargerCompactChips === 0,
+  `overriding charger: strip, amber "Suspended EV", no chips in compact (got ${JSON.stringify(ctlInfo)})`);
+assert(ctlInfo.okValue === '7.1 kW' && /good/.test(ctlInfo.okPill ?? ''), `7120 W reads 7.1 kW; Charging is green (got ${JSON.stringify(ctlInfo)})`);
+assert(/21\.6°C ↑ 23\.0° · Boost/.test(ctlInfo.floorStatus ?? '') && /Boosting \d+ min left/.test(ctlInfo.floorLeft ?? ''), `heating status and boost time left (got ${JSON.stringify(ctlInfo)})`);
+assert(ctlInfo.rows[0] === 3 && ctlInfo.rows[1] === 2, `large is 3 rows, compact 2 (got ${ctlInfo.rows})`);
+
+const ctlLog = () => page.evaluate(() => document.getElementById('control-log').textContent);
+await page.locator(ctl('control-front-large')).locator('button.switch').click();
+const afterToggle = await page.evaluate(() => document.querySelector('#control-front-large paul-control-card').shadowRoot.querySelector('.switch').classList.contains('on'));
+assert(/switch\.turn_off switch\.front_sockets/.test(await ctlLog()) && !afterToggle, `the switch turns it off and shows it at once (got ${await ctlLog()})`);
+await page.locator(ctl('control-charger-large')).locator('button.resume').click();
+await page.waitForTimeout(400);
+const resumed = await page.evaluate(() => !document.querySelector('#control-charger-large paul-control-card').shadowRoot.querySelector('.override'));
+assert(/switch\.turn_off switch\.car_charger/.test(await ctlLog()) && resumed, `Resume schedule sets it to what the schedule wants, ending the override (got ${await ctlLog()})`);
+await page.locator(ctl('control-floor-large')).locator('button.boost-btn').click();
+await page.waitForTimeout(400);
+const boosting = await page.evaluate(() => !!document.querySelector('#control-floor-large paul-control-card').shadowRoot.querySelector('.boost.running'));
+assert(/timer\.start timer\.floor_boost/.test(await ctlLog()) && boosting, `Boost starts the timer (got ${await ctlLog()})`);
+await page.locator(ctl('control-floor-large')).locator('button[aria-label="Raise boost temperature"]').click();
+assert(/input_number\.set_value input_number\.floor_boost_target 23\.5/.test(await ctlLog()), `+ raises the boost temperature a step (got ${await ctlLog()})`);
+
+await page.locator(ctl('control-plant-large')).locator('button[aria-label="Settings"]').click();
+await page.waitForTimeout(1200);
+const settings = await page.evaluate(() => {
+  const popup = document.querySelector('#control-plant-large paul-control-card').shadowRoot.querySelector('paul-popup-card.settings').shadowRoot;
+  const sched = popup.querySelector('paul-schedule-card');
+  return { open: popup.querySelector('dialog').open, title: popup.querySelector('.title').textContent, select: sched?.shadowRoot.querySelector('.mode-select select')?.value, cog: !!sched?.shadowRoot.querySelector('button.cog') };
+});
+assert(settings.open && settings.title === 'Plant light · Settings' && settings.select === 'Dawn to dusk' && !settings.cog, `⚙ opens the settings, with the schedule's kind as a drop-down (got ${JSON.stringify(settings)})`);
+await page.screenshot({ path: join(OUT, 'control-card-settings.png') });
+await page.evaluate(() => {
+  const sel = document.querySelector('#control-plant-large paul-control-card').shadowRoot.querySelector('paul-popup-card.settings').shadowRoot
+    .querySelector('paul-schedule-card').shadowRoot.querySelector('.mode-select select');
+  sel.value = 'Every day'; sel.dispatchEvent(new Event('change'));
+});
+assert(/input_select\.select_option input_select\.socket_plant_light_follows Every day/.test(await ctlLog()), `choosing in the drop-down calls select_option (got ${await ctlLog()})`);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+await page.locator(ctl('control-floor-large')).locator('button[aria-label="Details"]').click();
+await page.waitForTimeout(800);
+const details = await page.evaluate(() => {
+  const popup = document.querySelector('#control-floor-large paul-control-card').shadowRoot.querySelector('paul-popup-card.details').shadowRoot;
+  return { open: popup.querySelector('dialog').open, title: popup.querySelector('.title').textContent, sections: popup.querySelectorAll('.section').length };
+});
+assert(details.open && details.title === 'Floor heating · Details' && details.sections === 2, `(i) opens the details (got ${JSON.stringify(details)})`);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+const ctlErrors = await page.evaluate(() => [{ type: 'x' }, { type: 'x', name: 'A' }, { type: 'x', name: 'A', entity: 'switch.a', layout: 'huge' }]
+  .map((c) => { try { document.createElement('paul-control-card').setConfig(c); return null; } catch (e) { return e.message; } }));
+assert(/name is required/.test(ctlErrors[0] ?? '') && /give an entity/.test(ctlErrors[1] ?? '') && /layout/.test(ctlErrors[2] ?? ''), `bad configs are rejected (got ${JSON.stringify(ctlErrors)})`);
+await page.evaluate(() => document.querySelector('#control-grid').scrollIntoView());
+await page.waitForTimeout(200);
+await page.locator('#control-grid').screenshot({ path: join(OUT, 'control-card.png') });
+
 // Screenshots
 await page.evaluate(() => document.querySelector('#wind-grid').scrollIntoView());
 await page.locator('#wind-grid').screenshot({ path: join(OUT, 'wind-static.png') });

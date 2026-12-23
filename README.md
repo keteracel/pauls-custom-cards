@@ -52,6 +52,10 @@ Jobs that come round every so often, such as flea treatments (monthly) and wormi
 
 A row (say **Details**) that opens a pop-up holding any other cards: all the readings and graphs behind a simple card, without leaving the page. The pop-up lays its cards out like a sections dashboard, side by side on a wide screen and filling the screen on a phone. Close it with ✕, Escape or a tap outside.
 
+### Paul's Control Card (`paul-control-card`)
+
+One device on one card, such as a switched socket, a car charger or floor heating: what it's doing now, and the things you do every day. A switch shows its reading and a big **On/Off**; switched by hand against its schedule, it says so, with **Resume schedule**. Heating shows the room temperature and target, and **Boost** with its temperature's −/+. A device's own status, such as a charger's **Charging** or **Suspended EV**, shows as a green, amber or red pill. ⚙ opens its settings (its schedule) and (i) its details, each a pop-up of any cards. Large or compact, to suit the space.
+
 ## Installation
 
 Install from Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) (Home Assistant 2026.11 or later). Go to **Settings → Marketplace → Add from link**, enter `keteracel/pauls-custom-cards` (type **Dashboard**), install **Paul's Custom Cards**, and hard-reload your browser. Updates then appear under **Settings → Updates**.
@@ -77,6 +81,7 @@ All cards work in sections dashboards (Home Assistant's default) and can be resi
 | Pet | 6 (minimum 4) | fits the buttons |
 | Treatment | 12 (minimum 6) | fits the rows |
 | Pop-up | 12 (minimum 3) | 1 row (the cards are in a pop-up) |
+| Control | 12 (minimum 6) | 3 rows large, 2 compact |
 
 To change a card's size in YAML, add `grid_options`, for example `grid_options: { columns: 4 }`.
 
@@ -412,6 +417,8 @@ As with the periods, the card only shows and sets the choice: something else (a 
 | `rows[].periods[]` | map | — | `enabled` (on/off entity), `start` and `end` (input_datetime, time only), optional `temperature` (input_number or number) |
 | `title` | text | none | Heading inside the card |
 | `mode` | entity | none | input_select or select choosing the kind of schedule: adds the ⚙ and shows only the rows whose `modes` include its state |
+| `mode_picker` | `cog` \| `select` | `cog` | How `mode` is picked: the ⚙ and its chooser, or a drop-down above the timetable (better in a settings pop-up, such as the Control Card's) |
+| `mode_name` | text | `Schedule` | The drop-down's label |
 | `step_minutes` | number | `15` | Minutes per −/+ press for start and end; must divide an hour |
 | `color` | colour | the theme's heating colour | Colour of the blocks and editor |
 
@@ -489,5 +496,82 @@ The pop-up's contents are ordinary cards, made only when it's first opened. Each
 | `sections` | list | — | Each `{ cards: [...] }`, laid out like a dashboard section |
 | `cards` | list | — | Instead of `sections`, for a single section |
 | `max_columns` | number | `3` | Most sections side by side |
+| `show_row` | boolean | `true` | `false` shows no row: another card opens the pop-up (the Control Card does this for ⚙ and (i)) |
 
 Configure it in YAML; there's no visual editor.
+
+### Control Card
+
+A switched socket with a schedule, and the charger's status:
+
+```yaml
+type: custom:paul-control-card
+name: Car charger
+icon: mdi:ev-station
+layout: large                       # or compact
+entity: input_boolean.ev_charge_wanted
+status: sensor.socket_car_charger_status            # "On until 05:30", "Override until 23:00"
+schedule: input_boolean.socket_car_charger_schedule
+scheduled: binary_sensor.socket_car_charger_scheduled
+readings:
+  - { entity: sensor.ev_charging_power, name: Power, icon: mdi:flash }
+  - { entity: sensor.charger_energy_session, name: This charge, icon: mdi:battery-charging }
+device_status:
+  entity: sensor.charger_status_connector
+  good: [Charging]
+  warn: [SuspendedEV, SuspendedEVSE]
+settings:
+  cards:
+    - { type: tile, entity: input_boolean.socket_car_charger_schedule, name: Use schedule, features: [{ type: toggle }] }
+    - { type: custom:paul-schedule-card, mode: input_select.socket_car_charger_follows, mode_picker: select, rows: [...] }
+details:
+  cards:
+    - { type: history-graph, entities: [sensor.ev_charging_power], hours_to_show: 24 }
+```
+
+Floor heating with a boost:
+
+```yaml
+type: custom:paul-control-card
+name: Floor heating
+icon: mdi:heating-coil
+status: sensor.floor_heating_now                    # "Heating to 21.0 °C"
+schedule: input_boolean.floor_heating_schedule_on
+temperature: sensor.bathroom_temperature
+target: sensor.floor_heating_target
+active: binary_sensor.floor_heating_demand
+boost: timer.floor_heating_boost
+boost_target: input_number.floor_heating_boost_target
+settings: { cards: [...] }
+details: { sections: [...] }
+```
+
+- **Header:** the icon (coloured while on or heating), the name, a **Schedule** or **Manual** badge from `schedule`, and `status`'s text. (i) opens `details` and ⚙ opens `settings`, each a pop-up laid out like the Pop-up Card's (`title`, `sections` or `cards`, `max_columns`); either is left out if not given.
+- **A switch** (`entity`): the first reading big (the rest after its label), and a big On/Off that switches `entity`. Watts from 1000 show as kW.
+- **Override:** with `schedule` on, when `entity` differs from `scheduled` (on while the schedule wants it on), an amber **Overriding the schedule** strip with **Resume schedule**, which sets `entity` to what the schedule wants now. Whatever ends the override at the schedule's next change is up to your automations.
+- **Heating** (`temperature` or `boost`): the room temperature big with its `target`; **Boost 1 h** (`boost_name`) starts and cancels the `boost` timer, and −/+ step `boost_target` by its own step, within its min and max. While boosting the button is solid, with the time left.
+- **`device_status`:** the entity's state as a pill: green if in `good`, amber in `warn`, red in `bad` (default Faulted, unavailable, unknown), grey otherwise. "SuspendedEV" reads "Suspended EV", unavailable reads "Offline".
+- **Compact** (`layout: compact`): two rows. Readings are chips beside the switch, the status pill takes the second chip's place (and the first's while overriding), and Resume is a button. Heating's status leads with the room and target while heating, "20.5°C ↑ 21.0°", and the room temperature otherwise.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `name` | text | — | Required |
+| `icon` | icon | socket or heating coil | |
+| `color` | CSS colour | switch-on or heat colour | The icon, switch and boost when on |
+| `layout` | `large` \| `compact` | `large` | 3 rows or 2 |
+| `entity` | entity | — | What the big switch switches |
+| `status` | entity | — | Text of what it's doing now |
+| `schedule` | entity | — | Use schedule (input_boolean): the Schedule/Manual badge |
+| `scheduled` | entity | — | On while the schedule wants it on: overrides and Resume |
+| `readings` | list | — | `{ entity, name, icon }`; the first is big |
+| `device_status` | map | — | `{ entity, good, warn, bad }`: a coloured status pill |
+| `temperature` | entity | — | Heating: the room temperature |
+| `target` | entity | — | Heating: the target |
+| `active` | entity | — | Heating: on while heating (colours the icon, ↑ in compact) |
+| `boost` | entity | — | Heating: the boost timer |
+| `boost_target` | entity | — | Heating: the boost temperature (input_number), with −/+ |
+| `boost_name` | text | `Boost 1 h` | The boost button's text |
+| `settings` | map | — | The ⚙ pop-up: `title`, `sections` or `cards`, `max_columns` |
+| `details` | map | — | The (i) pop-up, likewise |
+
+It needs `entity`, or `temperature` or `boost`. Configure it in YAML; there's no visual editor.

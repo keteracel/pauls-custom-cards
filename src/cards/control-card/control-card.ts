@@ -36,10 +36,6 @@ export class ControlCard extends LitElement {
   @state()
   private _pendingTarget?: { value: number; until: number };
 
-  /** Ticks each minute while boosting, so the time left counts down. */
-  @state()
-  private _now = Date.now();
-
   private _clock?: number;
 
   public static getStubConfig(): ControlCardConfig {
@@ -62,7 +58,8 @@ export class ControlCard extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this._clock = window.setInterval(() => { this._now = Date.now(); }, 30_000);
+    // Every 30s, so a boost's time left counts down.
+    this._clock = window.setInterval(() => this.requestUpdate(), 30_000);
   }
 
   override disconnectedCallback(): void {
@@ -147,8 +144,8 @@ export class ControlCard extends LitElement {
   private _boostLeft(short = false): string {
     const ends = this._e(this._config.boost)?.attributes.finishes_at as string | undefined;
     if (!ends) return '';
-    const mins = Math.max(0, Math.ceil((Date.parse(ends) - this._now) / 60_000));
-    const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+    const mins = Math.max(0, Math.ceil((Date.parse(ends) - Date.now()) / 60_000));
+    const left = mins >= 60 ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`;
     return short ? left : `${left} left`;
   }
 
@@ -214,7 +211,7 @@ export class ControlCard extends LitElement {
         : `${this._fmt(c.temperature, 1)}${status ? ` · ${status}` : ''}`;
     }
     const mode = scheduleOn === undefined ? '' : scheduleOn ? 'Schedule' : 'Manual';
-    const color = c.color ?? (heating ? 'var(--state-climate-heat-color, #ff8100)' : 'var(--state-switch-on-color, var(--primary-color))');
+    const color = c.color ?? (heating ? 'var(--state-climate-heat-color, #ff8100)' : 'var(--state-switch-on-color, var(--primary-color, #03a9f4))');
 
     return html`
       <ha-card class=${[compact ? 'compact' : 'large', on ? 'on' : 'off'].join(' ')} style=${styleMap({ '--control-color': color })}>
@@ -369,7 +366,7 @@ export class ControlCard extends LitElement {
         transition: left .2s;
       }
       .switch .label { position: absolute; top: 0; bottom: 0; right: 16px; display: flex; align-items: center; font-weight: 700; font-size: .95rem; color: var(--primary-text-color); }
-      .switch.on { background: var(--control-color); }
+      .switch.on { background: var(--control-color, #03a9f4); }
       .switch.on .knob { left: 60px; }
       .switch.on .label { right: auto; left: 18px; color: #fff; }
       .compact .switch { width: 84px; height: 40px; }

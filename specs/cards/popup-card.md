@@ -15,10 +15,12 @@ A row that opens a pop-up holding any other cards, e.g. all the readings and gra
 | `sections` | list of `{ cards }` | one of these | — | Each section's `cards` a non-empty list of card configs with a `type` |
 | `cards` | list | one of these | — | A single section; not with `sections` |
 | `max_columns` | integer ≥ 1 | no | 3 | Most sections side by side |
+| `show_row` | boolean | no | `true` | `false`: no row, opened by `open()` |
 
 No visual editor (YAML only); `getStubConfig` returns one markdown card.
 
 ## Rendering Behavior
+- `show_row: false`: no row; the host gets a `no-row` attribute (height 0), and the pop-up opens only from `open()`, the public method another card calls (e.g. `paul-control-card`'s ⚙ and (i)).
 - The row: `ha-card` (role `button`, `tabindex` 0, `aria-haspopup="dialog"`), at least 56px tall, filling its cell. A 36px round icon (20% tint of the colour), the name (0.95rem, 500, ellipsised), and an `mdi:arrow-expand` hint. Hover tints the card 4%. `getGridOptions`: 12 columns (min 3), 1 row.
 - The pop-up: a native modal `<dialog class="popup">` (`showModal()`, top layer), `min(1200px, 100vw − 48px)` wide, at most `100dvh − 48px` tall, primary background, a divider-coloured border, 60% black backdrop. Under 600px wide it fills the screen (`100vw × 100dvh`, no border or radius), padded by the `safe-area-inset-*` values so the header and ✕ stay clear of the status bar and notch (the HA iPhone app draws under them). The dialog itself takes focus on opening (`autofocus`), not the close button.
 - Header: the title (1.15rem) and a 44px round ✕. Body: scrolls; a grid of `--popup-columns` equal columns, 16px apart, aligned to the top.
