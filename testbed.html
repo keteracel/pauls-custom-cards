@@ -1524,5 +1524,151 @@
     card.hass = { states, locale: { language: 'en-GB' } };
     document.getElementById('popup-host').appendChild(card);
   </script>
+
+  <hr class="divider">
+  <h1>Paul's Control Card (prototype)</h1>
+  <p class="subtitle">One device per card: what it's doing, the everyday controls (switch, override and Resume schedule, boost), ⚙ for its settings (Use schedule, the timetable) and (i) for details. Left: <code>layout: large</code>. Right: <code>layout: compact</code>. Each is 400px wide, as a desktop column. Tap the switches, Boost, −/+, ⚙ and (i).</p>
+  <section>
+    <div class="control-grid" id="control-grid" style="display: grid; grid-template-columns: 400px 400px; gap: 12px 24px; align-items: start;"></div>
+    <p class="subtitle" id="control-log">Tap something…</p>
+  </section>
+
+  <script type="module">
+    await customElements.whenDefined('paul-control-card');
+    const states = {};
+    const put = (id, state, attributes = {}) => { states[id] = { entity_id: id, state, attributes }; };
+    const at = (h, m, days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    put('sun.sun', 'above_horizon', { next_dawn: at(7, 22, 1), next_dusk: at(16, 37) });
+    const sched = ['Every day', 'Weekdays and weekend', 'Dawn to dusk', 'Dusk to dawn'];
+    const sockets = {
+      front_sockets: { sw: 'on', sched: 'off', scheduled: 'off', status: 'Manual', power: '23.4', follows: 'Every day' },
+      plant_light: { sw: 'on', sched: 'on', scheduled: 'on', status: 'On until 16:37', power: '11.8', follows: 'Dawn to dusk' },
+      car_charger: { sw: 'on', sched: 'on', scheduled: 'off', status: 'Override until 23:00', power: '7120', follows: 'Every day' },
+    };
+    for (const [id, v] of Object.entries(sockets)) {
+      put(`switch.${id}`, v.sw, { friendly_name: id });
+      put(`input_boolean.socket_${id}_schedule`, v.sched, { friendly_name: 'Use schedule' });
+      put(`binary_sensor.socket_${id}_scheduled`, v.scheduled);
+      put(`sensor.socket_${id}_status`, v.status);
+      put(`sensor.${id}_power`, v.power, { unit_of_measurement: 'W' });
+      put(`input_select.socket_${id}_follows`, v.follows, { options: sched });
+      [['17:00', '23:00', 'on'], ['06:00', '08:00', 'off']].forEach(([a, b, on], i) => {
+        put(`input_boolean.socket_${id}_${i + 1}_on`, on);
+        put(`input_datetime.socket_${id}_${i + 1}_start`, `${a}:00`, { has_time: true });
+        put(`input_datetime.socket_${id}_${i + 1}_end`, `${b}:00`, { has_time: true });
+        put(`input_boolean.socket_${id}_weekend_${i + 1}_on`, on);
+        put(`input_datetime.socket_${id}_weekend_${i + 1}_start`, `${a}:00`, { has_time: true });
+        put(`input_datetime.socket_${id}_weekend_${i + 1}_end`, `${b}:00`, { has_time: true });
+      });
+    }
+    put('sensor.car_charger_energy', '18.2', { unit_of_measurement: 'kWh' });
+    // Floor heating: one idle with Boost ready, one boosting.
+    for (const [id, boosting] of [['floor', false], ['floor_b', true]]) {
+      put(`sensor.${id}_room`, boosting ? '21.6' : '20.5', { unit_of_measurement: '°C' });
+      put(`sensor.${id}_target`, boosting ? '23.0' : '21.0', { unit_of_measurement: '°C' });
+      put(`binary_sensor.${id}_demand`, 'on');
+      put(`sensor.${id}_now`, boosting ? 'Boosting to 23.0 °C' : 'Heating to 21.0 °C');
+      put(`input_boolean.${id}_schedule`, 'on');
+      put(`timer.${id}_boost`, boosting ? 'active' : 'idle', boosting ? { finishes_at: new Date(Date.now() + 42 * 60000).toISOString() } : {});
+      put(`input_number.${id}_boost_target`, '23.0', { min: 15, max: 28, step: 0.5, unit_of_measurement: '°C' });
+      put(`sensor.${id}_floor`, '24.1', { unit_of_measurement: '°C' });
+      put(`input_select.${id}_follows`, 'Weekdays and weekend', { options: ['Every day', 'Weekdays and weekend'] });
+      [['06:30', '08:30', 'on', 21], ['18:00', '22:00', 'on', 21.5]].forEach(([a, b, on, t], i) => {
+        for (const g of ['weekday', 'weekend']) {
+          put(`input_boolean.${id}_${g}_${i + 1}_on`, on);
+          put(`input_datetime.${id}_${g}_${i + 1}_start`, `${a}:00`, { has_time: true });
+          put(`input_datetime.${id}_${g}_${i + 1}_end`, `${b}:00`, { has_time: true });
+          put(`input_number.${id}_${g}_${i + 1}_temperature`, String(t), { min: 15, max: 28, step: 0.5, unit_of_measurement: '°C' });
+        }
+      });
+    }
+
+    const cards = [];
+    const log = (t) => { document.getElementById('control-log').textContent = t; };
+    const hass = () => ({
+      states: { ...states },
+      locale: { language: 'en-GB' },
+      callService: (domain, service, data) => {
+        log(`Called ${domain}.${service} ${data.entity_id}${data.value !== undefined ? ' ' + data.value : ''}${data.option ? ' ' + data.option : ''}`);
+        setTimeout(() => {
+          const s = states[data.entity_id];
+          let state = data.option ?? data.time ?? (data.value !== undefined ? String(data.value) : undefined);
+          let attributes = s.attributes;
+          if (domain === 'timer') { state = service === 'start' ? 'active' : 'idle'; attributes = service === 'start' ? { ...attributes, finishes_at: new Date(Date.now() + 3600000).toISOString() } : {}; }
+          if (state === undefined) state = service === 'turn_on' ? 'on' : service === 'turn_off' ? 'off' : (s.state === 'on' ? 'off' : 'on');
+          states[data.entity_id] = { ...s, state, attributes };
+          const h = hass();
+          cards.forEach((c) => { c.hass = h; });
+        }, 150);
+        return Promise.resolve();
+      },
+    });
+
+    const socketSettings = (id, color) => ({
+      cards: [
+        { type: 'custom:paul-toggle-card', entity: `input_boolean.socket_${id}_schedule`, name: 'Use schedule', icon: 'mdi:calendar-clock',
+          off: { label: 'Manual: only switched by hand' }, on: { label: 'Switches itself on the schedule below', color: '#039be5' } },
+        { type: 'custom:paul-schedule-card', color, mode: `input_select.socket_${id}_follows`, rows: [
+          { name: 'Every day', modes: ['Every day'], days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_${n}_on`, start: `input_datetime.socket_${id}_${n}_start`, end: `input_datetime.socket_${id}_${n}_end` })) },
+          { name: 'Weekdays', modes: ['Weekdays and weekend'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_${n}_on`, start: `input_datetime.socket_${id}_${n}_start`, end: `input_datetime.socket_${id}_${n}_end` })) },
+          { name: 'Weekend', modes: ['Weekdays and weekend'], days: ['sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_weekend_${n}_on`, start: `input_datetime.socket_${id}_weekend_${n}_start`, end: `input_datetime.socket_${id}_weekend_${n}_end` })) },
+          { name: 'Dawn to dusk', modes: ['Dawn to dusk'], sun: 'day' },
+          { name: 'Dusk to dawn', modes: ['Dusk to dawn'], sun: 'night' },
+        ] },
+      ],
+    });
+    const gauge = (entity, name, max) => ({ type: 'custom:paul-gauge-card', entity, name, levels: [{ min: 0, max, color: '#1d5fa8' }], grid_options: { columns: 6, rows: 3 } });
+    const socketDetails = (id, extra = []) => ({
+      sections: [
+        { cards: [gauge(`sensor.${id}_power`, 'Power', 8000), ...extra, { type: 'history-graph', entities: [`sensor.${id}_power`], hours_to_show: 24 }] },
+      ],
+    });
+    const socket = (id, name, icon, more = {}) => ({
+      type: 'custom:paul-control-card', name, icon,
+      entity: `switch.${id}`, status: `sensor.socket_${id}_status`, schedule: `input_boolean.socket_${id}_schedule`,
+      scheduled: `binary_sensor.socket_${id}_scheduled`,
+      readings: [{ entity: `sensor.${id}_power`, name: 'Power', icon: 'mdi:flash' }, ...(more.readings ?? [])],
+      settings: socketSettings(id, more.color ?? '#009f17'), details: socketDetails(id, more.details),
+    });
+    const floor = (id) => ({
+      type: 'custom:paul-control-card', name: 'Floor heating', icon: 'mdi:heating-coil',
+      status: `sensor.${id}_now`, schedule: `input_boolean.${id}_schedule`,
+      temperature: `sensor.${id}_room`, target: `sensor.${id}_target`, active: `binary_sensor.${id}_demand`,
+      boost: `timer.${id}_boost`, boost_target: `input_number.${id}_boost_target`,
+      settings: { cards: [
+        { type: 'custom:paul-toggle-card', entity: `input_boolean.${id}_schedule`, name: 'Use schedule', icon: 'mdi:calendar-clock', off: { label: 'Off unless boosted' }, on: { label: 'Heats to the schedule below', color: '#039be5' } },
+        { type: 'custom:paul-schedule-card', color: '#ff8100', mode: `input_select.${id}_follows`, rows: [
+          { name: 'Every day', modes: ['Every day'], days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekday_${n}_on`, start: `input_datetime.${id}_weekday_${n}_start`, end: `input_datetime.${id}_weekday_${n}_end`, temperature: `input_number.${id}_weekday_${n}_temperature` })) },
+          { name: 'Weekdays', modes: ['Weekdays and weekend'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekday_${n}_on`, start: `input_datetime.${id}_weekday_${n}_start`, end: `input_datetime.${id}_weekday_${n}_end`, temperature: `input_number.${id}_weekday_${n}_temperature` })) },
+          { name: 'Weekend', modes: ['Weekdays and weekend'], days: ['sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekend_${n}_on`, start: `input_datetime.${id}_weekend_${n}_start`, end: `input_datetime.${id}_weekend_${n}_end`, temperature: `input_number.${id}_weekend_${n}_temperature` })) },
+        ] },
+      ] },
+      details: { sections: [
+        { cards: [gauge(`sensor.${id}_room`, 'Room', 30), gauge(`sensor.${id}_floor`, 'Floor', 30), { type: 'tile', entity: `sensor.${id}_target` }] },
+        { cards: [{ type: 'history-graph', entities: [`sensor.${id}_room`, `sensor.${id}_floor`], hours_to_show: 48 }] },
+      ] },
+    });
+    const examples = [
+      ['control-front', socket('front_sockets', 'Front sockets', 'mdi:power-socket-uk')],
+      ['control-plant', socket('plant_light', 'Plant light', 'mdi:sprout')],
+      ['control-charger', socket('car_charger', 'Car charger', 'mdi:ev-station', { readings: [{ entity: 'sensor.car_charger_energy', name: 'This charge', icon: 'mdi:battery-charging' }] })],
+      ['control-floor', floor('floor')],
+      ['control-floor-boost', floor('floor_b')],
+    ];
+    const grid = document.getElementById('control-grid');
+    for (const [id, cfg] of examples) for (const layout of ['large', 'compact']) {
+      const card = document.createElement('paul-control-card');
+      const conf = { ...cfg, layout };
+      card.setConfig(conf);
+      card.hass = hass();
+      const rows = card.getGridOptions().rows;
+      const cell = document.createElement('div');
+      cell.id = `${id}-${layout}`;
+      cell.style.height = `${rows * 56 + (rows - 1) * 8}px`;
+      cell.appendChild(card);
+      grid.appendChild(cell);
+      cards.push(card);
+    }
+  </script>
 </body>
 </html>
