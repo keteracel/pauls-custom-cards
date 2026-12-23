@@ -35,5 +35,10 @@ export interface ScheduleCardConfig {
   /** An input_select (or select) choosing the schedule's kind, e.g. Every day / Dawn to dusk.
    *  Adds a ⚙ that picks among its options, and shows only the rows for the current one. */
   mode?: string;
+  /** How `mode` is picked: `cog` (default), a ⚙ that opens a chooser, or `select`, a
+   *  drop-down above the timetable (e.g. in a settings pop-up). */
+  mode_picker?: 'cog' | 'select';
+  /** The drop-down's label (default "Schedule"). */
+  mode_name?: string;
   rows: ScheduleRowConfig[];
 }

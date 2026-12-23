@@ -131,11 +131,12 @@ export class ControlCard extends LitElement {
     return this._e(this._config.boost)?.state === 'active';
   }
 
-  private _boostLeft(): string {
+  private _boostLeft(short = false): string {
     const ends = this._e(this._config.boost)?.attributes.finishes_at as string | undefined;
     if (!ends) return '';
     const mins = Math.max(0, Math.ceil((Date.parse(ends) - this._now) / 60_000));
-    return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min left` : `${mins} min left`;
+    const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+    return short ? left : `${left} left`;
   }
 
   private _boostTap(): void {
@@ -192,7 +193,13 @@ export class ControlCard extends LitElement {
       && this._switchOn() !== this._isOn(c.scheduled));
     let status = this._e(c.status)?.state ?? (c.entity ? (this._switchOn() ? 'On' : 'Off') : '');
     // Compact heating has no reading row: the room temperature leads the status.
-    if (compact && heating && c.temperature) status = `${this._fmt(c.temperature, 1)}${status ? ` · ${status}` : ''}`;
+    // While heating it's the room and target, ↑ for heating: "20.5°C ↑ 21.0°".
+    if (compact && heating && c.temperature) {
+      const target = c.target ? this._e(c.target) : undefined;
+      const t = target && !Number.isNaN(Number(target.state)) ? `${Number(target.state).toFixed(1)}°` : undefined;
+      status = on && t ? `${this._fmt(c.temperature, 1)} ↑ ${t}${this._boosting() ? ' · Boost' : ''}`
+        : `${this._fmt(c.temperature, 1)}${status ? ` · ${status}` : ''}`;
+    }
     const mode = scheduleOn === undefined ? '' : scheduleOn ? 'Schedule' : 'Manual';
     const color = c.color ?? (heating ? 'var(--state-climate-heat-color, #ff8100)' : 'var(--state-switch-on-color, var(--primary-color))');
 
@@ -266,7 +273,7 @@ export class ControlCard extends LitElement {
       <div class="boost ${boosting ? 'running' : ''}">
         <button class="boost-btn" @click=${this._boostTap}>
           <ha-icon icon=${boosting ? 'mdi:close' : 'mdi:rocket-launch'}></ha-icon>
-          <span>${boosting ? html`Boosting <small>${this._boostLeft()}</small>` : (c.boost_name ?? 'Boost 1 h')}</span>
+          <span>${boosting ? html`Boosting <small>${this._boostLeft(compact)}</small>` : (c.boost_name ?? 'Boost 1 h')}</span>
         </button>
         ${c.boost_target ? html`<div class="stepper">
           <button aria-label="Lower boost temperature" @click=${() => this._step(-1)}><ha-icon icon="mdi:minus"></ha-icon></button>

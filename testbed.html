@@ -1608,7 +1608,7 @@
       cards: [
         { type: 'custom:paul-toggle-card', entity: `input_boolean.socket_${id}_schedule`, name: 'Use schedule', icon: 'mdi:calendar-clock',
           off: { label: 'Manual: only switched by hand' }, on: { label: 'Switches itself on the schedule below', color: '#039be5' } },
-        { type: 'custom:paul-schedule-card', color, mode: `input_select.socket_${id}_follows`, rows: [
+        { type: 'custom:paul-schedule-card', color, mode: `input_select.socket_${id}_follows`, mode_picker: 'select', rows: [
           { name: 'Every day', modes: ['Every day'], days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_${n}_on`, start: `input_datetime.socket_${id}_${n}_start`, end: `input_datetime.socket_${id}_${n}_end` })) },
           { name: 'Weekdays', modes: ['Weekdays and weekend'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_${n}_on`, start: `input_datetime.socket_${id}_${n}_start`, end: `input_datetime.socket_${id}_${n}_end` })) },
           { name: 'Weekend', modes: ['Weekdays and weekend'], days: ['sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.socket_${id}_weekend_${n}_on`, start: `input_datetime.socket_${id}_weekend_${n}_start`, end: `input_datetime.socket_${id}_weekend_${n}_end` })) },
@@ -1637,7 +1637,7 @@
       boost: `timer.${id}_boost`, boost_target: `input_number.${id}_boost_target`,
       settings: { cards: [
         { type: 'custom:paul-toggle-card', entity: `input_boolean.${id}_schedule`, name: 'Use schedule', icon: 'mdi:calendar-clock', off: { label: 'Off unless boosted' }, on: { label: 'Heats to the schedule below', color: '#039be5' } },
-        { type: 'custom:paul-schedule-card', color: '#ff8100', mode: `input_select.${id}_follows`, rows: [
+        { type: 'custom:paul-schedule-card', color: '#ff8100', mode: `input_select.${id}_follows`, mode_picker: 'select', rows: [
           { name: 'Every day', modes: ['Every day'], days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekday_${n}_on`, start: `input_datetime.${id}_weekday_${n}_start`, end: `input_datetime.${id}_weekday_${n}_end`, temperature: `input_number.${id}_weekday_${n}_temperature` })) },
           { name: 'Weekdays', modes: ['Weekdays and weekend'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekday_${n}_on`, start: `input_datetime.${id}_weekday_${n}_start`, end: `input_datetime.${id}_weekday_${n}_end`, temperature: `input_number.${id}_weekday_${n}_temperature` })) },
           { name: 'Weekend', modes: ['Weekdays and weekend'], days: ['sat', 'sun'], periods: [1, 2].map((n) => ({ enabled: `input_boolean.${id}_weekend_${n}_on`, start: `input_datetime.${id}_weekend_${n}_start`, end: `input_datetime.${id}_weekend_${n}_end`, temperature: `input_number.${id}_weekend_${n}_temperature` })) },
