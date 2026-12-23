@@ -1543,7 +1543,8 @@
     const sockets = {
       front_sockets: { sw: 'on', sched: 'off', scheduled: 'off', status: 'Manual', power: '23.4', follows: 'Every day' },
       plant_light: { sw: 'on', sched: 'on', scheduled: 'on', status: 'On until 16:37', power: '11.8', follows: 'Dawn to dusk' },
-      car_charger: { sw: 'on', sched: 'on', scheduled: 'off', status: 'Override until 23:00', power: '7120', follows: 'Every day' },
+      car_charger: { sw: 'on', sched: 'on', scheduled: 'off', status: 'Override until 23:00', power: '0', follows: 'Every day' },
+      charger_ok: { sw: 'on', sched: 'on', scheduled: 'on', status: 'On until 05:30', power: '7120', follows: 'Every day' },
     };
     for (const [id, v] of Object.entries(sockets)) {
       put(`switch.${id}`, v.sw, { friendly_name: id });
@@ -1562,6 +1563,8 @@
       });
     }
     put('sensor.car_charger_energy', '18.2', { unit_of_measurement: 'kWh' });
+    put('sensor.charger_status_connector', 'SuspendedEV');
+    put('sensor.charger_ok_status_connector', 'Charging');
     // Floor heating: one idle with Boost ready, one boosting.
     for (const [id, boosting] of [['floor', false], ['floor_b', true]]) {
       put(`sensor.${id}_room`, boosting ? '21.6' : '20.5', { unit_of_measurement: '°C' });
@@ -1651,7 +1654,10 @@
     const examples = [
       ['control-front', socket('front_sockets', 'Front sockets', 'mdi:power-socket-uk')],
       ['control-plant', socket('plant_light', 'Plant light', 'mdi:sprout')],
-      ['control-charger', socket('car_charger', 'Car charger', 'mdi:ev-station', { readings: [{ entity: 'sensor.car_charger_energy', name: 'This charge', icon: 'mdi:battery-charging' }] })],
+      ['control-charger', { ...socket('car_charger', 'Car charger', 'mdi:ev-station', { readings: [{ entity: 'sensor.car_charger_energy', name: 'This charge', icon: 'mdi:battery-charging' }] }),
+        device_status: { entity: 'sensor.charger_status_connector', good: ['Charging'], warn: ['SuspendedEV', 'SuspendedEVSE'] } }],
+      ['control-charger-ok', { ...socket('charger_ok', 'Car charger', 'mdi:ev-station'),
+        device_status: { entity: 'sensor.charger_ok_status_connector', good: ['Charging'], warn: ['SuspendedEV', 'SuspendedEVSE'] } }],
       ['control-floor', floor('floor')],
       ['control-floor-boost', floor('floor_b')],
     ];

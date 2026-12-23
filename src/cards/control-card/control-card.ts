@@ -127,6 +127,19 @@ export class ControlCard extends LitElement {
     this._call(id.split('.')[0], want === 'on' ? 'turn_on' : 'turn_off', id);
   }
 
+  /** The device status pill: its text ("SuspendedEV" → "Suspended EV") and colour. */
+  private _deviceStatus() {
+    const d = this._config.device_status;
+    if (!d) return nothing;
+    const raw = this._e(d.entity)?.state ?? 'unavailable';
+    const bad = d.bad ?? ['unavailable', 'unknown', 'Faulted', 'Unavailable'];
+    const level = bad.includes(raw) || (!d.bad && ['unavailable', 'unknown'].includes(raw)) ? 'bad'
+      : d.warn?.includes(raw) ? 'warn' : d.good?.includes(raw) ? 'good' : 'plain';
+    const text = raw === 'unavailable' ? 'Offline' : raw === 'unknown' ? 'Unknown'
+      : raw.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return html`<span class="device-status ${level}" title=${raw}><span class="dot"></span>${text}</span>`;
+  }
+
   private _boosting(): boolean {
     return this._e(this._config.boost)?.state === 'active';
   }
@@ -247,7 +260,8 @@ export class ControlCard extends LitElement {
       </div>` : nothing;
     if (compact) {
       return html`<div class="row readings-row">
-          ${readings.slice(0, overriding ? 1 : 2).map((r) => html`<span class="chip"><ha-icon icon=${r.icon ?? 'mdi:flash'}></ha-icon>${this._fmt(r.entity)}</span>`)}
+          ${readings.slice(0, overriding && c.device_status ? 0 : overriding || c.device_status ? 1 : 2).map((r) => html`<span class="chip"><ha-icon icon=${r.icon ?? 'mdi:flash'}></ha-icon>${this._fmt(r.entity)}</span>`)}
+          ${this._deviceStatus()}
           <span class="spacer"></span>
           ${overriding ? html`<button class="resume" @click=${this._resume}>Resume</button>` : nothing}
           ${c.entity ? this._switch() : nothing}
@@ -256,7 +270,7 @@ export class ControlCard extends LitElement {
     return html`
       <div class="row main">
         <div class="big">
-          ${first ? html`<div class="value">${this._fmt(first.entity)}</div>
+          ${first ? html`<div class="value-row"><span class="value">${this._fmt(first.entity)}</span>${this._deviceStatus()}</div>
             <div class="label">${first.name ?? 'Power'}${rest.map((r) => html` · ${r.name ?? ''} <b>${this._fmt(r.entity)}</b>`)}</div>` : nothing}
         </div>
         ${c.entity ? this._switch() : nothing}
@@ -336,6 +350,7 @@ export class ControlCard extends LitElement {
       .row { display: flex; align-items: center; gap: 12px; min-width: 0; }
       .main { flex: 1; align-items: center; min-height: 0; }
       .big { flex: 1; min-width: 0; }
+      .value-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
       .big .value { font-size: 2.1rem; font-weight: 600; line-height: 1; color: var(--primary-text-color); letter-spacing: -0.5px; }
       .big .label { margin-top: 4px; font-size: .8rem; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .6px; }
       .big .label b { color: var(--primary-text-color); font-weight: 600; text-transform: none; letter-spacing: 0; }
@@ -384,6 +399,16 @@ export class ControlCard extends LitElement {
       }
       .chip ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); }
       .spacer { flex: 1; }
+      .device-status {
+        flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px;
+        border-radius: 14px; font-size: .82rem; font-weight: 600; white-space: nowrap;
+        --s: var(--secondary-text-color);
+        color: var(--primary-text-color); background: color-mix(in srgb, var(--s) 16%, transparent);
+      }
+      .device-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--s); }
+      .device-status.good { --s: var(--success-color, #43a047); }
+      .device-status.warn { --s: var(--warning-color, #ffa600); color: var(--warning-color, #ffa600); }
+      .device-status.bad { --s: var(--error-color, #db4437); color: var(--error-color, #db4437); }
 
       /* Boost: the button, and its temperature with −/+. */
       .boost { display: flex; gap: 8px; min-width: 0; }

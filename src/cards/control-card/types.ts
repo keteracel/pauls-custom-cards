@@ -15,6 +15,17 @@ export interface ControlPopupConfig {
   max_columns?: number;
 }
 
+/** A device's own state as a coloured pill on the face, e.g. a charger's OCPP status. */
+export interface ControlDeviceStatusConfig {
+  entity: string;
+  /** States shown green, e.g. [Charging]. */
+  good?: string[];
+  /** States shown amber, e.g. [SuspendedEV, SuspendedEVSE]. */
+  warn?: string[];
+  /** States shown red (default unavailable and unknown, plus Faulted). */
+  bad?: string[];
+}
+
 export interface ControlCardConfig {
   type: string;
   /** Required: the device's name, e.g. "Front sockets". */
@@ -35,6 +46,9 @@ export interface ControlCardConfig {
   scheduled?: string;
   /** Readings on the face, e.g. [{ entity: sensor.power, name: Power }]. The first is big. */
   readings?: ControlReadingConfig[];
+
+  /** The device's own state as a pill (green / amber / red), e.g. a charger's "SuspendedEV". */
+  device_status?: ControlDeviceStatusConfig;
 
   /** Heating: the temperature it controls to, shown big. */
   temperature?: string;
