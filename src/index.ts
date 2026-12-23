@@ -11,6 +11,7 @@ import './cards/pet-card/pet-card.js';
 import './cards/treatment-card/treatment-card.js';
 import './cards/popup-card/popup-card.js';
 import './cards/wind-history-card/wind-history-card.js';
+import './cards/control-card/control-card.js';
 
 declare global {
   interface Window {
@@ -151,6 +152,16 @@ if (!window.customCards.some(c => c.type === 'paul-wind-history-card')) {
     type: 'paul-wind-history-card',
     name: "Paul's Wind History Card",
     description: 'Wind speed and gusts, and wind direction, over the last day, from Home Assistant history.',
+    preview: true,
+    documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
+  });
+}
+
+if (!window.customCards.some(c => c.type === 'paul-control-card')) {
+  window.customCards.push({
+    type: 'paul-control-card',
+    name: "Paul's Control Card",
+    description: 'One device on one card: what it is doing, its switch or boost, and ⚙ settings and (i) details pop-ups.',
     preview: true,
     documentationURL: 'https://github.com/keteracel/pauls-custom-cards',
   });

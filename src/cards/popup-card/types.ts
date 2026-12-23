@@ -27,6 +27,8 @@ export interface PopupCardConfig {
    */
   sections?: PopupSectionConfig[];
   cards?: ChildCardConfig[];
+  /** `false` shows no row: another card opens the pop-up with `open()` (default true). */
+  show_row?: boolean;
   /** Most sections side by side (default 3). */
   max_columns?: number;
 }

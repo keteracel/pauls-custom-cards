@@ -114,6 +114,9 @@ export class ScheduleCard extends LitElement {
     if (!Array.isArray(config.rows) || !config.rows.length) {
       throw new Error('[paul-schedule-card] rows must be a list, e.g. [{ name: Weekdays, periods: [...] }].');
     }
+    if (config.mode_picker != null && !['cog', 'select'].includes(config.mode_picker)) {
+      throw new Error('[paul-schedule-card] mode_picker is cog or select.');
+    }
     if (config.mode != null && (!ENTITY.test(config.mode) || !/^(input_select|select)\./.test(config.mode))) {
       throw new Error('[paul-schedule-card] mode must be an input_select or select.');
     }
@@ -306,12 +309,13 @@ export class ScheduleCard extends LitElement {
     return html`
       <ha-card style=${styleMap({ '--schedule-color': color })}>
         ${this._config.title ? html`<div class="title">${this._config.title}</div>` : nothing}
+        ${this._config.mode && this._config.mode_picker === 'select' ? this._renderSelect() : nothing}
         <div class="grid">
           <div></div>
           <div class="axis">
             ${[0, 6, 12, 18, 24].map((h) => html`<span style=${styleMap({ left: `${(h / 24) * 100}%` })}>${String(h).padStart(2, '0')}</span>`)}
           </div>
-          ${this._config.mode
+          ${this._config.mode && this._config.mode_picker !== 'select'
             ? html`<button class="cog" title="Change the schedule" aria-label="Change the schedule" @click=${() => { this._choosing = true; }}><ha-icon icon="mdi:cog"></ha-icon></button>`
             : html`<div></div>`}
           ${rows.length
@@ -383,6 +387,24 @@ export class ScheduleCard extends LitElement {
       </div>
       <div></div>
     `;
+  }
+
+  /** `mode_picker: select`: the mode's options as a drop-down above the timetable. */
+  private _renderSelect() {
+    const mode = this._config.mode!;
+    const options = (this.hass?.states[mode]?.attributes.options as string[] | undefined) ?? [];
+    const current = this._mode();
+    return html`<label class="mode-select">
+      <span>${this._config.mode_name ?? 'Schedule'}</span>
+      <span class="select-wrap">
+        <select aria-label=${this._config.mode_name ?? 'Schedule'} ?disabled=${!options.length}
+          @change=${(e: Event) => this._chooseMode((e.target as HTMLSelectElement).value)}>
+          ${current === undefined ? html`<option value="" selected disabled>Unavailable</option>` : nothing}
+          ${options.map((o) => html`<option value=${o} ?selected=${o === current}>${o}</option>`)}
+        </select>
+        <ha-icon icon="mdi:menu-down"></ha-icon>
+      </span>
+    </label>`;
   }
 
   /** The ⚙'s chooser: the mode entity's options, the current one ticked. */
@@ -526,6 +548,21 @@ export class ScheduleCard extends LitElement {
       }
       .add:disabled, .sbtn:disabled { opacity: 0.35; cursor: default; }
       /* On the hour axis, above the + buttons; negative margins keep the axis row short. */
+      .mode-select {
+        display: flex; align-items: center; gap: 12px; margin: 0 0 12px;
+        font-size: .9rem; color: var(--secondary-text-color);
+      }
+      .select-wrap { position: relative; flex: 1; max-width: 280px; }
+      .mode-select select {
+        width: 100%; height: 40px; padding: 0 36px 0 12px; border-radius: 10px; appearance: none;
+        font: inherit; font-size: .95rem; font-weight: 600; cursor: pointer;
+        color: var(--primary-text-color);
+        background: color-mix(in srgb, var(--secondary-text-color) 12%, var(--card-background-color, #fff));
+        border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.12));
+      }
+      .mode-select select:focus-visible { outline: 2px solid var(--schedule-color); outline-offset: 1px; }
+      .mode-select option { color: var(--primary-text-color); background: var(--card-background-color, #fff); }
+      .select-wrap ha-icon { position: absolute; right: 8px; top: 8px; pointer-events: none; color: var(--secondary-text-color); }
       .cog {
         display: flex; align-items: center; justify-content: center;
         justify-self: center;

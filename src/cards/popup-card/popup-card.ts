@@ -97,6 +97,7 @@ export class PopupCard extends LitElement {
       throw new Error('[paul-popup-card] max_columns must be a whole number, 1 or more.');
     }
     this._config = { ...config, sections: sections as PopupSectionConfig[] };
+    this.toggleAttribute('no-row', config.show_row === false);
     this._sections = undefined;
     if (this._open) void this._build();
   }
@@ -108,6 +109,11 @@ export class PopupCard extends LitElement {
     if (config !== this._config) return;  // replaced while building
     for (const section of built) for (const c of section) if (this.hass) c.el.hass = this.hass;
     this._sections = built;
+  }
+
+  /** Opens the pop-up, e.g. from another card's button when this one has no row. */
+  public open(): void {
+    this._openPopup();
   }
 
   private _openPopup(): void {
@@ -169,6 +175,7 @@ export class PopupCard extends LitElement {
     if (!this._config) return nothing;
     const c = this._config;
     return html`
+      ${c.show_row === false ? nothing : html`
       <ha-card class="clickable" role="button" tabindex="0" aria-haspopup="dialog"
         @click=${this._openPopup} @keydown=${this._onKeydown}>
         <div class="row">
@@ -178,7 +185,7 @@ export class PopupCard extends LitElement {
           <div class="name">${c.name}</div>
           <ha-icon class="arrow" icon="mdi:arrow-expand"></ha-icon>
         </div>
-      </ha-card>
+      </ha-card>`}
       <dialog class="popup" autofocus aria-label=${c.title ?? c.name}
         @close=${this._close}
         @click=${(e: Event) => { if (e.target === e.currentTarget) this._close(); }}>
@@ -199,6 +206,7 @@ export class PopupCard extends LitElement {
   static get styles(): CSSResultGroup {
     return css`
       :host { display: block; height: 100%; }
+      :host([no-row]) { height: 0; }
       ha-card {
         display: flex;
         align-items: center;
